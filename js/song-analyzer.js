@@ -1,0 +1,1521 @@
+(function (rootScope) {
+  'use strict';
+
+  let Data = rootScope && rootScope.FretCraftData;
+  let AudioMod = rootScope && rootScope.FretCraftAudio;
+  if ((!Data || !AudioMod) && typeof require === 'function') {
+    try {
+      if (!Data) Data = require('./music-data.js');
+      if (!AudioMod) AudioMod = require('./audio-engine.js');
+    } catch (_) {}
+  }
+
+  const NOTE_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const NOTE_FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+  // Temperley / Krumhansl-style pop/rock key profiles (normalized relative to C = index 0)
+  const MAJOR_PROFILE = [5.0, 2.0, 3.5, 2.0, 4.5, 4.0, 2.0, 4.5, 2.0, 3.5, 1.5, 4.0];
+  const MINOR_PROFILE = [5.0, 2.0, 3.5, 4.5, 2.0, 4.0, 2.0, 4.5, 3.5, 2.0, 3.5, 2.8];
+
+  const hannWindowCache = new Map();
+
+  function getHannWindow(size) {
+    if (hannWindowCache.has(size)) return hannWindowCache.get(size);
+    const w = new Float32Array(size);
+    for (let i = 0; i < size; i += 1) {
+      w[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (size - 1)));
+    }
+    hannWindowCache.set(size, w);
+    return w;
+  }
+
+  /**
+   * In-place iterative Radix-2 Cooley-Tukey FFT.
+   * re and im must be Float32Array/Float64Array of power-of-two length N.
+   */
+  function fftRadix2(re, im) {
+    const n = re.length;
+    if (n <= 1) return;
+
+    // Bit-reversal permutation
+    let j = 0;
+    for (let i = 0; i < n; i += 1) {
+      if (i < j) {
+        const tr = re[i];
+        re[i] = re[j];
+        re[j] = tr;
+        const ti = im[i];
+        im[i] = im[j];
+        im[j] = ti;
+      }
+      let m = n >> 1;
+      while (m >= 1 && j >= m) {
+        j -= m;
+        m >>= 1;
+      }
+      j += m;
+    }
+
+    // Butterfly stages
+    for (let size = 2; size <= n; size <<= 1) {
+      const half = size >> 1;
+      const angleStep = (-2 * Math.PI) / size;
+      const wStepRe = Math.cos(angleStep);
+      const wStepIm = Math.sin(angleStep);
+
+      for (let start = 0; start < n; start += size) {
+        let wRe = 1;
+        let wIm = 0;
+        for (let k = 0; k < half; k += 1) {
+          const evenIdx = start + k;
+          const oddIdx = evenIdx + half;
+          const oddRe = re[oddIdx];
+          const oddIm = im[oddIdx];
+
+          const tRe = wRe * oddRe - wIm * oddIm;
+          const tIm = wRe * oddIm + wIm * oddRe;
+
+          re[oddIdx] = re[evenIdx] - tRe;
+          im[oddIdx] = im[evenIdx] - tIm;
+          re[evenIdx] += tRe;
+          im[evenIdx] += tIm;
+
+          const nextWRe = wRe * wStepRe - wIm * wStepIm;
+          wIm = wRe * wStepIm + wIm * wStepRe;
+          wRe = nextWRe;
+        }
+      }
+    }
+  }
+
+  function computeMagnitudeSpectrum(frame, fftSize, reBuf, imBuf, magOut) {
+    const win = getHannWindow(fftSize);
+    const len = Math.min(frame.length, fftSize);
+    for (let i = 0; i < len; i += 1) {
+      reBuf[i] = frame[i] * win[i];
+      imBuf[i] = 0;
+    }
+    for (let i = len; i < fftSize; i += 1) {
+      reBuf[i] = 0;
+      imBuf[i] = 0;
+    }
+
+    fftRadix2(reBuf, imBuf);
+
+    const bins = fftSize >> 1;
+    for (let k = 0; k <= bins; k += 1) {
+      const r = reBuf[k];
+      const m = imBuf[k];
+      magOut[k] = Math.sqrt(r * r + m * m);
+    }
+    return magOut;
+  }
+
+  /**
+   * Mixes multi-channel audio to mono and downsamples to targetRate (default 11025 Hz)
+   * with block averaging to suppress high-frequency aliasing.
+   */
+  function downsampleToMono(channels, origSampleRate, targetRate) {
+    const tRate = targetRate || 11025;
+    if (!channels || !channels.length || !channels[0] || !channels[0].length) {
+      return new Float32Array(0);
+    }
+    const numCh = channels.length;
+    const origLen = channels[0].length;
+    const mono = new Float32Array(origLen);
+
+    if (numCh === 1) {
+      mono.set(channels[0]);
+    } else {
+      for (let i = 0; i < origLen; i += 1) {
+        let sum = 0;
+        for (let c = 0; c < numCh; c += 1) {
+          sum += channels[c][i];
+        }
+        mono[i] = sum / numCh;
+      }
+    }
+
+    if (!origSampleRate || origSampleRate <= tRate) {
+      return mono;
+    }
+
+    const ratio = origSampleRate / tRate;
+    const outLen = Math.max(1, Math.floor(origLen / ratio));
+    const out = new Float32Array(outLen);
+    for (let i = 0; i < outLen; i += 1) {
+      const start = Math.floor(i * ratio);
+      const end = Math.min(origLen, Math.max(start + 1, Math.floor((i + 1) * ratio)));
+      let acc = 0;
+      for (let k = start; k < end; k += 1) {
+        acc += mono[k];
+      }
+      out[i] = acc / (end - start);
+    }
+    return out;
+  }
+
+  function l2Normalize(vec) {
+    let sq = 0;
+    for (let i = 0; i < vec.length; i += 1) {
+      sq += vec[i] * vec[i];
+    }
+    const norm = Math.sqrt(sq);
+    if (norm > 1e-9) {
+      for (let i = 0; i < vec.length; i += 1) {
+        vec[i] /= norm;
+      }
+    }
+    return vec;
+  }
+
+  /**
+   * Computes dual 12-bin chroma (full 70-1600 Hz and bass 65-265 Hz) from magnitude spectrum.
+   */
+  function computeFrameChroma(mag, sampleRate, fftSize) {
+    const fullRaw = new Float32Array(12);
+    const bassRaw = new Float32Array(12);
+    const bins = Math.min(mag.length - 1, fftSize >> 1);
+    const binHz = sampleRate / fftSize;
+
+    const kMin = Math.max(1, Math.floor(65 / binHz));
+    const kMax = Math.min(bins, Math.ceil(1600 / binHz));
+
+    let totalPower = 0;
+    for (let k = kMin; k <= kMax; k += 1) {
+      const freq = k * binHz;
+      const m = mag[k];
+      if (m <= 1e-7) continue;
+
+      const midiFloat = 69 + 12 * Math.log2(freq / 440);
+      const nearest = Math.round(midiFloat);
+      const diff = midiFloat - nearest;
+      const gauss = Math.exp(-0.5 * (diff / 0.28) * (diff / 0.28));
+      if (gauss < 0.05) continue;
+
+      let freqWeight = 1.0;
+      if (freq < 75) freqWeight = 0.75;
+      else if (freq <= 360) freqWeight = 1.25;
+      else if (freq <= 620) freqWeight = 0.52;
+      else freqWeight = 0.18;
+
+      const pc = ((nearest % 12) + 12) % 12;
+      if (freq >= 70) {
+        const contrib = m * freqWeight * gauss;
+        fullRaw[pc] += contrib;
+        totalPower += contrib;
+      }
+      if (freq >= 65 && freq <= 265) {
+        const bassWeight = Math.pow(130 / Math.max(75, freq), 1.2);
+        bassRaw[pc] += m * bassWeight * gauss;
+      }
+    }
+
+    const fullChroma = new Float32Array(12);
+    const bassChroma = new Float32Array(12);
+
+    if (totalPower > 1e-12) {
+      let bassSum = 0;
+      for (let c = 0; c < 12; c += 1) {
+        bassSum += bassRaw[c];
+      }
+      for (let c = 0; c < 12; c += 1) {
+        fullChroma[c] = Math.log1p(14 * (fullRaw[c] / totalPower));
+        bassChroma[c] = bassSum > 1e-12 ? Math.log1p(14 * (bassRaw[c] / bassSum)) : 0;
+      }
+      l2Normalize(fullChroma);
+      l2Normalize(bassChroma);
+    }
+
+    return { fullChroma, bassChroma, energy: totalPower };
+  }
+
+  // ==================== CHORD TEMPLATES (36 CHORDS + N) ====================
+  function buildChordTemplates() {
+    const templates = [];
+    const families = [
+      { suffix: '', quality: 'Major', intervals: [0, 4, 7], penalty: 0 },
+      { suffix: 'm', quality: 'Minor', intervals: [0, 3, 7], penalty: 0 },
+      { suffix: '7', quality: 'Dominant 7th', intervals: [0, 4, 7, 10], penalty: 0.068 }
+    ];
+
+    families.forEach((fam) => {
+      for (let rootPc = 0; rootPc < 12; rootPc += 1) {
+        const preferFlats = [1, 3, 8, 10].includes(rootPc);
+        const rootName = preferFlats ? NOTE_FLAT[rootPc] : NOTE_SHARP[rootPc];
+        const symbol = rootName + fam.suffix;
+        const vec = new Float32Array(12);
+
+        fam.intervals.forEach((iv, idx) => {
+          const pc = (rootPc + iv) % 12;
+          const baseWeight = idx === 0 ? 1.15 : 1.0;
+          vec[pc] += baseWeight;
+          // Mild acoustic harmonic spill (+5th / 3rd harmonic)
+          vec[(pc + 7) % 12] += baseWeight * 0.22;
+        });
+
+        l2Normalize(vec);
+        templates.push({
+          id: symbol,
+          symbol,
+          rootPc,
+          quality: fam.quality,
+          suffix: fam.suffix,
+          intervals: fam.intervals,
+          penalty: fam.penalty,
+          vec
+        });
+      }
+    });
+
+    return templates;
+  }
+
+  const CHORD_TEMPLATES = buildChordTemplates();
+  const NUM_CHORDS = CHORD_TEMPLATES.length; // 36
+  const STATE_NONE = NUM_CHORDS; // 36 = 'N' (silence / non-chord)
+
+  function dotProduct12(a, b) {
+    let s = 0;
+    for (let i = 0; i < 12; i += 1) {
+      s += a[i] * b[i];
+    }
+    return s;
+  }
+
+  function scoreFrameAgainstTemplates(fullChroma, bassChroma, keyBoostVec) {
+    const scores = new Float32Array(NUM_CHORDS + 1);
+    let maxChordScore = -Infinity;
+
+    for (let c = 0; c < NUM_CHORDS; c += 1) {
+      const tmpl = CHORD_TEMPLATES[c];
+      const chromaSim = dotProduct12(fullChroma, tmpl.vec);
+      const bassSim = bassChroma[tmpl.rootPc];
+      const prior = keyBoostVec ? keyBoostVec[c] : 0;
+      const sc = 0.76 * chromaSim + 0.24 * bassSim - tmpl.penalty + prior;
+      scores[c] = sc;
+      if (sc > maxChordScore) maxChordScore = sc;
+    }
+
+    scores[STATE_NONE] = maxChordScore > 0.35 ? maxChordScore - 0.35 : 0.42;
+    return scores;
+  }
+
+  function viterbiDecodeChords(frameScores, frameIsSilent, changePenalty) {
+    const T = frameScores.length;
+    if (T === 0) return [];
+    const S = NUM_CHORDS + 1;
+    const pen = changePenalty !== undefined ? changePenalty : 0.65;
+
+    const dp = new Float32Array(S);
+    const nextDp = new Float32Array(S);
+    const back = new Uint8Array(T * S);
+
+    for (let s = 0; s < S; s += 1) {
+      dp[s] = frameIsSilent[0] ? (s === STATE_NONE ? 1.0 : -2.0) : frameScores[0][s];
+    }
+
+    for (let t = 1; t < T; t += 1) {
+      let bestPrevVal = -Infinity;
+      let bestPrevIdx = 0;
+      for (let p = 0; p < S; p += 1) {
+        if (dp[p] > bestPrevVal) {
+          bestPrevVal = dp[p];
+          bestPrevIdx = p;
+        }
+      }
+
+      const silent = frameIsSilent[t];
+      const fs = frameScores[t];
+      for (let s = 0; s < S; s += 1) {
+        const stayScore = dp[s];
+        const switchScore = bestPrevVal - pen;
+        let prevBest;
+        if (stayScore >= switchScore) {
+          nextDp[s] = stayScore;
+          back[t * S + s] = s;
+        } else {
+          nextDp[s] = switchScore;
+          back[t * S + s] = bestPrevIdx;
+        }
+        const emit = silent ? (s === STATE_NONE ? 1.2 : -2.0) : fs[s];
+        nextDp[s] += emit;
+      }
+
+      dp.set(nextDp);
+    }
+
+    let lastBest = 0;
+    let lastVal = -Infinity;
+    for (let s = 0; s < S; s += 1) {
+      if (dp[s] > lastVal) {
+        lastVal = dp[s];
+        lastBest = s;
+      }
+    }
+
+    const path = new Array(T);
+    let curr = lastBest;
+    for (let t = T - 1; t >= 0; t -= 1) {
+      path[t] = curr;
+      curr = back[t * S + curr];
+    }
+    return path;
+  }
+
+  function mergePathToSegments(path, frameDurationSec, frameScores) {
+    if (!path.length) return [];
+    const raw = [];
+    let startIdx = 0;
+    let currState = path[0];
+
+    for (let i = 1; i <= path.length; i += 1) {
+      if (i === path.length || path[i] !== currState) {
+        let sumScore = 0;
+        const count = i - startIdx;
+        for (let k = startIdx; k < i; k += 1) {
+          sumScore += frameScores[k][currState];
+        }
+        const tmpl = currState === STATE_NONE ? null : CHORD_TEMPLATES[currState];
+        raw.push({
+          stateIdx: currState,
+          symbol: tmpl ? tmpl.symbol : 'N',
+          rootPc: tmpl ? tmpl.rootPc : -1,
+          quality: tmpl ? tmpl.quality : 'None',
+          suffix: tmpl ? tmpl.suffix : '',
+          startSec: Number((startIdx * frameDurationSec).toFixed(2)),
+          endSec: Number((i * frameDurationSec).toFixed(2)),
+          durationSec: Number((count * frameDurationSec).toFixed(2)),
+          confidence: Math.max(0, Math.min(1, sumScore / count))
+        });
+        if (i < path.length) {
+          startIdx = i;
+          currState = path[i];
+        }
+      }
+    }
+
+    // Absorb tiny glitch segments (< 0.35s) if flanked by valid chords
+    const cleaned = [];
+    for (let i = 0; i < raw.length; i += 1) {
+      const seg = raw[i];
+      if (seg.durationSec < 0.35 && cleaned.length > 0 && raw.length > 1) {
+        cleaned[cleaned.length - 1].endSec = seg.endSec;
+        cleaned[cleaned.length - 1].durationSec = Number(
+          (cleaned[cleaned.length - 1].endSec - cleaned[cleaned.length - 1].startSec).toFixed(2)
+        );
+      } else {
+        cleaned.push(seg);
+      }
+    }
+
+    // Merge adjacent identical chords after glitch absorption
+    const merged = [];
+    for (let i = 0; i < cleaned.length; i += 1) {
+      const seg = cleaned[i];
+      if (merged.length > 0 && merged[merged.length - 1].symbol === seg.symbol) {
+        const prev = merged[merged.length - 1];
+        const totDur = prev.durationSec + seg.durationSec;
+        prev.confidence = totDur > 0 ? (prev.confidence * prev.durationSec + seg.confidence * seg.durationSec) / totDur : prev.confidence;
+        prev.endSec = seg.endSec;
+        prev.durationSec = Number(totDur.toFixed(2));
+      } else {
+        merged.push(seg);
+      }
+    }
+
+    return merged;
+  }
+
+  function pearsonCorrelation(a, b) {
+    const n = a.length;
+    let sumA = 0;
+    let sumB = 0;
+    for (let i = 0; i < n; i += 1) {
+      sumA += a[i];
+      sumB += b[i];
+    }
+    const meanA = sumA / n;
+    const meanB = sumB / n;
+    let num = 0;
+    let denA = 0;
+    let denB = 0;
+    for (let i = 0; i < n; i += 1) {
+      const da = a[i] - meanA;
+      const db = b[i] - meanB;
+      num += da * db;
+      denA += da * da;
+      denB += db * db;
+    }
+    const den = Math.sqrt(denA * denB);
+    return den > 1e-12 ? num / den : 0;
+  }
+
+  function isChordDiatonicInKey(rootPc, qualitySuffix, keyRootPc, keyMode) {
+    const rel = ((rootPc - keyRootPc) % 12 + 12) % 12;
+    const q = qualitySuffix === '7' ? '' : qualitySuffix; // allow Dom7 on V or blues chords
+    if (keyMode === 'major') {
+      const map = {
+        0: ['', 'maj7', 'add9', 'sus2', 'sus4'],
+        2: ['m', 'm7', 'sus2', 'sus4'],
+        4: ['m', 'm7'],
+        5: ['', 'maj7', 'add9', 'sus2'],
+        7: ['', '7', 'sus4', 'add9'],
+        9: ['m', 'm7', 'sus2', 'sus4'],
+        11: ['dim']
+      };
+      return Boolean(map[rel] && (map[rel].includes(qualitySuffix) || map[rel].includes(q)));
+    }
+    // Natural + Harmonic minor
+    const minMap = {
+      0: ['m', 'm7', 'sus2', 'sus4'],
+      2: ['dim'],
+      3: ['', 'maj7', 'add9'],
+      5: ['m', 'm7', 'sus2', 'sus4'],
+      7: ['m', 'm7', '', '7'], // v natural OR V/V7 harmonic minor
+      8: ['', 'maj7', 'add9'],
+      10: ['', '7', 'add9']
+    };
+    return Boolean(minMap[rel] && (minMap[rel].includes(qualitySuffix) || minMap[rel].includes(q)));
+  }
+
+  function getRomanAndFunction(rootPc, qualitySuffix, keyRootPc, keyMode) {
+    const rel = ((rootPc - keyRootPc) % 12 + 12) % 12;
+    if (keyMode === 'major') {
+      const table = {
+        0: { r: 'I', fn: 'tonic', qExpected: '' },
+        2: { r: 'ii', fn: 'subdominant', qExpected: 'm' },
+        4: { r: 'iii', fn: 'tonic', qExpected: 'm' },
+        5: { r: 'IV', fn: 'subdominant', qExpected: '' },
+        7: { r: 'V', fn: 'dominant', qExpected: '' },
+        9: { r: 'vi', fn: 'tonic', qExpected: 'm' },
+        11: { r: 'vii°', fn: 'dominant', qExpected: 'dim' }
+      };
+      const entry = table[rel];
+      const normQ = ['maj7', 'add9', 'sus2', 'sus4', ''].includes(qualitySuffix) ? '' : qualitySuffix === 'm7' ? 'm' : qualitySuffix;
+      if (entry && (normQ === entry.qExpected || (rel === 7 && qualitySuffix === '7'))) {
+        return {
+          roman: rel === 7 && qualitySuffix === '7' ? 'V7' : entry.r,
+          functionRole: entry.fn,
+          inKey: true
+        };
+      }
+      // Common borrowed chords in major: bVII, iv, bVI, bIII, V/vi, II7
+      const borrowed = {
+        10: 'bVII',
+        8: 'bVI',
+        3: 'bIII',
+        5: 'iv',
+        2: 'V/V',
+        4: 'V/vi',
+        9: 'V/ii'
+      };
+      return {
+        roman: borrowed[rel] || `${NOTE_SHARP[rel]}${qualitySuffix}`,
+        functionRole: 'borrowed',
+        inKey: false
+      };
+    }
+
+    // Minor key
+    const minTable = {
+      0: { r: 'i', fn: 'tonic', qExpected: 'm' },
+      2: { r: 'ii°', fn: 'subdominant', qExpected: 'dim' },
+      3: { r: 'III', fn: 'tonic', qExpected: '' },
+      5: { r: 'iv', fn: 'subdominant', qExpected: 'm' },
+      7: { r: 'v', fn: 'dominant', qExpected: 'm' },
+      8: { r: 'VI', fn: 'subdominant', qExpected: '' },
+      10: { r: 'VII', fn: 'dominant', qExpected: '' }
+    };
+    if (rel === 7 && (qualitySuffix === '' || qualitySuffix === '7')) {
+      return {
+        roman: qualitySuffix === '7' ? 'V7' : 'V',
+        functionRole: 'dominant',
+        inKey: true
+      };
+    }
+    const entry = minTable[rel];
+    const normQ = ['maj7', 'add9', 'sus2', 'sus4', ''].includes(qualitySuffix) ? '' : qualitySuffix === 'm7' ? 'm' : qualitySuffix;
+    if (entry && normQ === entry.qExpected) {
+      return { roman: entry.r, functionRole: entry.fn, inKey: true };
+    }
+    return {
+      roman: rel === 5 && qualitySuffix === '' ? 'IV' : `${NOTE_SHARP[rel]}${qualitySuffix}`,
+      functionRole: 'borrowed',
+      inKey: false
+    };
+  }
+
+  function detectKeyFromChromaAndChords(avgChroma, avgBassChroma, chordEvents) {
+    const validEvents = (chordEvents || []).filter((e) => e.symbol !== 'N' && e.rootPc >= 0);
+    const totalDur = validEvents.reduce((acc, e) => acc + (e.durationSec || 1), 0) || 1;
+    const firstEv = validEvents[0] || null;
+    const lastEv = validEvents[validEvents.length - 1] || null;
+
+    const candidates = [];
+
+    for (let rootPc = 0; rootPc < 12; rootPc += 1) {
+      for (const mode of ['major', 'minor']) {
+        const baseProf = mode === 'major' ? MAJOR_PROFILE : MINOR_PROFILE;
+        const rotated = new Float32Array(12);
+        for (let i = 0; i < 12; i += 1) {
+          rotated[(rootPc + i) % 12] = baseProf[i];
+        }
+        const chromaCorr = avgChroma ? pearsonCorrelation(avgChroma, rotated) : 0;
+
+        let diatonicDur = 0;
+        let tonicDur = 0;
+        let harmonicMinorV7Dur = 0;
+        let cadenceBonus = 0;
+
+        for (let i = 0; i < validEvents.length; i += 1) {
+          const ev = validEvents[i];
+          const w = ev.durationSec || 1;
+          const qNorm = ev.suffix === 'm7' ? 'm' : ['maj7', 'add9', 'sus2', 'sus4', '5'].includes(ev.suffix) ? '' : ev.suffix || '';
+          if (isChordDiatonicInKey(ev.rootPc, qNorm, rootPc, mode)) {
+            diatonicDur += w;
+          }
+          const isExpectedTonicQ = mode === 'minor' ? qNorm === 'm' : qNorm === '';
+          if (ev.rootPc === rootPc && isExpectedTonicQ) {
+            tonicDur += w;
+          }
+          if (mode === 'minor' && ((ev.rootPc - rootPc + 12) % 12) === 7 && (ev.suffix === '7' || qNorm === '')) {
+            harmonicMinorV7Dur += w;
+          }
+          if (i > 0) {
+            const prev = validEvents[i - 1];
+            const prevRel = (prev.rootPc - rootPc + 12) % 12;
+            if (ev.rootPc === rootPc && isExpectedTonicQ && (prevRel === 7 || prevRel === 5)) {
+              cadenceBonus = Math.max(cadenceBonus, prevRel === 7 ? 0.14 : 0.08);
+            }
+          }
+        }
+
+        const diatonicRatio = diatonicDur / totalDur;
+        const tonicRatio = tonicDur / totalDur;
+        const bassTonic = avgBassChroma ? avgBassChroma[rootPc] : 0;
+
+        let firstBonus = 0;
+        if (firstEv) {
+          const fq = firstEv.suffix === 'm7' ? 'm' : ['maj7', 'add9', 'sus2', 'sus4', '5'].includes(firstEv.suffix) ? '' : firstEv.suffix || '';
+          if (firstEv.rootPc === rootPc && (mode === 'minor' ? fq === 'm' : fq === '')) {
+            firstBonus = 0.22;
+          }
+        }
+
+        let lastBonus = 0;
+        if (lastEv) {
+          const lq = lastEv.suffix === 'm7' ? 'm' : ['maj7', 'add9', 'sus2', 'sus4', '5'].includes(lastEv.suffix) ? '' : lastEv.suffix || '';
+          if (lastEv.rootPc === rootPc && (mode === 'minor' ? lq === 'm' : lq === '')) {
+            lastBonus = 0.14;
+          }
+        }
+
+        const harmBonus = harmonicMinorV7Dur > 0 ? 0.18 : 0;
+
+        // Weighted fusion designed to separate Relative Major vs Relative Minor cleanly
+        const rawScore =
+          0.32 * Math.max(0, chromaCorr) +
+          0.68 * diatonicRatio +
+          0.22 * tonicRatio +
+          0.18 * bassTonic +
+          firstBonus +
+          lastBonus +
+          harmBonus +
+          cadenceBonus;
+
+        const preferFlats = Data ? Data.shouldPreferFlatsForKey(rootPc, mode) : [1, 3, 5, 8, 10].includes(rootPc);
+        const keyNote = preferFlats ? NOTE_FLAT[rootPc] : NOTE_SHARP[rootPc];
+        candidates.push({
+          rootPc,
+          mode,
+          symbol: keyNote + (mode === 'minor' ? 'm' : ''),
+          preferFlats,
+          rawScore,
+          diatonicRatio
+        });
+      }
+    }
+
+    candidates.sort((a, b) => b.rawScore - a.rawScore);
+
+    // Softmax-like confidence spread over top 6 candidates
+    const topRaw = candidates[0] ? candidates[0].rawScore : 1;
+    let expSum = 0;
+    const topSlice = candidates.slice(0, 6);
+    topSlice.forEach((c) => {
+      c._exp = Math.exp((c.rawScore - topRaw) * 6.5);
+      expSum += c._exp;
+    });
+    candidates.forEach((c, idx) => {
+      c.confidence = idx < 6 && expSum > 0 ? Number((c._exp / expSum).toFixed(3)) : 0.01;
+      delete c._exp;
+    });
+
+    const best = candidates[0];
+    const relPc = best.mode === 'major' ? (best.rootPc + 9) % 12 : (best.rootPc + 3) % 12;
+    const relMode = best.mode === 'major' ? 'minor' : 'major';
+    const relPreferFlats = Data ? Data.shouldPreferFlatsForKey(relPc, relMode) : false;
+    const relSymbol = (relPreferFlats ? NOTE_FLAT[relPc] : NOTE_SHARP[relPc]) + (relMode === 'minor' ? 'm' : '');
+
+    return {
+      key: best,
+      relativeKey: { rootPc: relPc, mode: relMode, symbol: relSymbol, preferFlats: relPreferFlats },
+      candidates: candidates.slice(0, 4)
+    };
+  }
+
+  function buildKeyPriorVector(keyRootPc, keyMode) {
+    const boost = new Float32Array(NUM_CHORDS);
+    for (let c = 0; c < NUM_CHORDS; c += 1) {
+      const tmpl = CHORD_TEMPLATES[c];
+      if (isChordDiatonicInKey(tmpl.rootPc, tmpl.suffix, keyRootPc, keyMode)) {
+        boost[c] = 0.042;
+        if (keyMode === 'minor' && ((tmpl.rootPc - keyRootPc + 12) % 12) === 7 && tmpl.suffix === '7') {
+          boost[c] = 0.055;
+        }
+      }
+    }
+    return boost;
+  }
+
+  function computeWaveformPeaks(samples, binCount) {
+    const count = binCount || 140;
+    const peaks = new Float32Array(count);
+    if (!samples || !samples.length) return peaks;
+    const step = samples.length / count;
+    let globalMax = 0;
+    for (let i = 0; i < count; i += 1) {
+      const s0 = Math.floor(i * step);
+      const s1 = Math.min(samples.length, Math.max(s0 + 1, Math.floor((i + 1) * step)));
+      let pk = 0;
+      for (let k = s0; k < s1; k += 1) {
+        const av = Math.abs(samples[k]);
+        if (av > pk) pk = av;
+      }
+      peaks[i] = pk;
+      if (pk > globalMax) globalMax = pk;
+    }
+    if (globalMax > 1e-6) {
+      for (let i = 0; i < count; i += 1) {
+        peaks[i] /= globalMax;
+      }
+    }
+    return peaks;
+  }
+
+  /**
+   * Estimates tempo (BPM) in 60–180 BPM using half-wave rectified energy flux autocorrelation.
+   */
+  function estimateTempo(samples, sampleRate) {
+    if (!samples || samples.length < sampleRate * 2) return 90;
+    const hop = 256; // ~23ms at 11025 Hz
+    const frameRate = sampleRate / hop;
+    const numFrames = Math.floor(samples.length / hop);
+    if (numFrames < 30) return 90;
+
+    const env = new Float32Array(numFrames);
+    for (let f = 0; f < numFrames; f += 1) {
+      const start = f * hop;
+      let sumSq = 0;
+      for (let i = 0; i < hop; i += 1) {
+        const v = samples[start + i];
+        sumSq += v * v;
+      }
+      env[f] = Math.sqrt(sumSq / hop);
+    }
+
+    const flux = new Float32Array(numFrames);
+    for (let f = 1; f < numFrames; f += 1) {
+      const d = env[f] - env[f - 1];
+      flux[f] = d > 0 ? d : 0;
+    }
+
+    const minLag = Math.max(4, Math.floor((60 / 180) * frameRate));
+    const maxLag = Math.min(numFrames >> 1, Math.ceil((60 / 60) * frameRate));
+    let bestLag = Math.round((60 / 90) * frameRate);
+    let bestCorr = -Infinity;
+
+    for (let lag = minLag; lag <= maxLag; lag += 1) {
+      let corr = 0;
+      const limit = numFrames - lag;
+      for (let f = 0; f < limit; f += 1) {
+        corr += flux[f] * flux[f + lag];
+      }
+      corr /= Math.max(1, limit);
+      // Slight preference around 80–125 BPM to avoid octave errors
+      const candBpm = (60 * frameRate) / lag;
+      const weight = candBpm >= 76 && candBpm <= 132 ? 1.12 : 1.0;
+      if (corr * weight > bestCorr) {
+        bestCorr = corr * weight;
+        bestLag = lag;
+      }
+    }
+
+    let bpm = Math.round((60 * frameRate) / bestLag);
+    while (bpm < 60) bpm *= 2;
+    while (bpm > 180) bpm = Math.round(bpm / 2);
+    return Math.max(60, Math.min(180, bpm));
+  }
+
+  /**
+   * Full offline audio analyzer:
+   * Takes mono/multi-channel Float32Array samples and sampleRate, returns key, BPM,
+   * chord timeline segments, per-frame chromagram, waveform peaks, and Capo suggestions.
+   */
+  function analyzeAudioSamples(rawChannelsOrMono, origSampleRate) {
+    const targetRate = 11025;
+    const channels = Array.isArray(rawChannelsOrMono) ? rawChannelsOrMono : [rawChannelsOrMono];
+    const mono = downsampleToMono(channels, origSampleRate || targetRate, targetRate);
+    const durationSec = Number((mono.length / targetRate).toFixed(2));
+
+    const fftSize = 4096;
+    const hopSize = 2048; // ~0.18576s per frame
+    const frameDurationSec = hopSize / targetRate;
+
+    const reBuf = new Float32Array(fftSize);
+    const imBuf = new Float32Array(fftSize);
+    const magBuf = new Float32Array((fftSize >> 1) + 1);
+
+    const frameChromas = [];
+    const frameBassChromas = [];
+    const frameRms = [];
+
+    let maxRms = 0;
+    for (let offset = 0; offset + fftSize <= mono.length; offset += hopSize) {
+      const slice = mono.subarray(offset, offset + fftSize);
+      let sumSq = 0;
+      for (let i = 0; i < slice.length; i += 1) {
+        sumSq += slice[i] * slice[i];
+      }
+      const rms = Math.sqrt(sumSq / slice.length);
+      if (rms > maxRms) maxRms = rms;
+      frameRms.push(rms);
+
+      computeMagnitudeSpectrum(slice, fftSize, reBuf, imBuf, magBuf);
+      const { fullChroma, bassChroma } = computeFrameChroma(magBuf, targetRate, fftSize);
+      frameChromas.push(fullChroma);
+      frameBassChromas.push(bassChroma);
+    }
+
+    // Handle very short audio (< fftSize) gracefully
+    if (frameChromas.length === 0 && mono.length > 512) {
+      const padded = new Float32Array(fftSize);
+      padded.set(mono.subarray(0, Math.min(mono.length, fftSize)));
+      let sumSq = 0;
+      for (let i = 0; i < mono.length; i += 1) sumSq += mono[i] * mono[i];
+      const rms = Math.sqrt(sumSq / mono.length);
+      maxRms = rms;
+      frameRms.push(rms);
+      computeMagnitudeSpectrum(padded, fftSize, reBuf, imBuf, magBuf);
+      const { fullChroma, bassChroma } = computeFrameChroma(magBuf, targetRate, fftSize);
+      frameChromas.push(fullChroma);
+      frameBassChromas.push(bassChroma);
+    }
+
+    const silenceGate = Math.max(0.002, maxRms * 0.045);
+    const frameIsSilent = frameRms.map((r) => r < silenceGate);
+
+    // Weighted average chroma & bass chroma across non-silent frames
+    const avgChroma = new Float32Array(12);
+    const avgBassChroma = new Float32Array(12);
+    let weightSum = 0;
+    for (let f = 0; f < frameChromas.length; f += 1) {
+      if (frameIsSilent[f]) continue;
+      const w = frameRms[f];
+      weightSum += w;
+      for (let c = 0; c < 12; c += 1) {
+        avgChroma[c] += frameChromas[f][c] * w;
+        avgBassChroma[c] += frameBassChromas[f][c] * w;
+      }
+    }
+    if (weightSum > 0) {
+      l2Normalize(avgChroma);
+      l2Normalize(avgBassChroma);
+    }
+
+    // Pass 1 Viterbi decode (no key prior)
+    const pass1Scores = frameChromas.map((fc, idx) => scoreFrameAgainstTemplates(fc, frameBassChromas[idx], null));
+    const pass1Path = viterbiDecodeChords(pass1Scores, frameIsSilent, 0.62);
+    const pass1Segments = mergePathToSegments(pass1Path, frameDurationSec, pass1Scores);
+
+    // Detect global key using chroma + bass + chord sequence
+    const keyInfo = detectKeyFromChromaAndChords(avgChroma, avgBassChroma, pass1Segments);
+
+    // Pass 2 Viterbi decode with gentle diatonic prior from detected key
+    const keyPrior = buildKeyPriorVector(keyInfo.key.rootPc, keyInfo.key.mode);
+    const pass2Scores = frameChromas.map((fc, idx) => scoreFrameAgainstTemplates(fc, frameBassChromas[idx], keyPrior));
+    const pass2Path = viterbiDecodeChords(pass2Scores, frameIsSilent, 0.65);
+    let segments = mergePathToSegments(pass2Path, frameDurationSec, pass2Scores);
+
+    // Trim trailing 'N' silence if small or keep meaningful chords cleanly annotated
+    segments = segments
+      .filter((s) => s.symbol !== 'N' || s.durationSec >= 0.6)
+      .map((s) => {
+        if (s.symbol === 'N') {
+          return Object.assign({}, s, { chordId: 'N', roman: '—', functionRole: 'rest', inKey: true });
+        }
+        const rf = getRomanAndFunction(s.rootPc, s.suffix, keyInfo.key.rootPc, keyInfo.key.mode);
+        const resolved = Data ? Data.resolveChordForSymbol(s.symbol) : { id: s.symbol };
+        return Object.assign({}, s, {
+          chordId: resolved.id,
+          roman: rf.roman,
+          functionRole: rf.functionRole,
+          inKey: rf.inKey
+        });
+      });
+
+    const uniqueChords = [];
+    const seen = new Set();
+    segments.forEach((s) => {
+      if (s.symbol !== 'N' && !seen.has(s.symbol)) {
+        seen.add(s.symbol);
+        uniqueChords.push(s.symbol);
+      }
+    });
+
+    const bpm = estimateTempo(mono, targetRate);
+    const waveformPeaks = Array.from(computeWaveformPeaks(mono, 140));
+    const capoSuggestions = suggestCapoPositions(uniqueChords, keyInfo.key.rootPc, keyInfo.key.mode);
+    const diatonicInfo = Data ? Data.getKeyDiatonicChords(keyInfo.key.rootPc, keyInfo.key.mode) : null;
+
+    return {
+      durationSec,
+      bpm,
+      sampleRate: targetRate,
+      frameDurationSec,
+      key: keyInfo.key,
+      relativeKey: keyInfo.relativeKey,
+      keyCandidates: keyInfo.candidates,
+      segments,
+      uniqueChords,
+      capoSuggestions,
+      diatonicChords: diatonicInfo ? diatonicInfo.chords : [],
+      harmonicV7: diatonicInfo ? diatonicInfo.harmonicV7 : null,
+      avgChroma: Array.from(avgChroma),
+      frameChromas: frameChromas.map((a) => Array.from(a)),
+      frameBassChromas: frameBassChromas.map((a) => Array.from(a)),
+      waveformPeaks
+    };
+  }
+
+  // ==================== CHORD TEXT / LYRICS PARSER & TRANSPOSER ====================
+  const CHORD_TOKEN_RE =
+    /^([A-G])([#b]?)(maj7|M7|m7|min7|dim7|dim|aug|sus2|sus4|sus|add9|m6|6|9|7|5|m|min)?(\/[A-G][#b]?)?$/;
+
+  function parseChordSymbol(raw) {
+    const clean = String(raw || '').trim().replace(/^[\[|(|]+|[\]|)|.,;:!?]+$/g, '');
+    if (!clean) return null;
+    const m = CHORD_TOKEN_RE.exec(clean);
+    if (!m) return null;
+    const baseMap = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+    let pc = baseMap[m[1]];
+    if (m[2] === '#') pc += 1;
+    if (m[2] === 'b') pc -= 1;
+    pc = ((pc % 12) + 12) % 12;
+
+    const qRaw = m[3] || '';
+    let suffix = '';
+    if (qRaw === 'm' || qRaw === 'min') suffix = 'm';
+    else if (qRaw === 'm7' || qRaw === 'min7') suffix = 'm7';
+    else if (qRaw === 'maj7' || qRaw === 'M7') suffix = 'maj7';
+    else if (qRaw === 'dim' || qRaw === 'dim7') suffix = 'dim';
+    else if (qRaw === 'aug') suffix = 'aug';
+    else if (qRaw === 'sus2') suffix = 'sus2';
+    else if (qRaw === 'sus4' || qRaw === 'sus') suffix = 'sus4';
+    else if (qRaw === 'add9') suffix = 'add9';
+    else if (qRaw === '7') suffix = '7';
+    else if (qRaw === '5') suffix = '5';
+    else if (qRaw === 'm6') suffix = 'm';
+    else if (qRaw === '6' || qRaw === '9') suffix = '';
+
+    return {
+      symbol: clean,
+      rootToken: m[1] + m[2],
+      rootPc: pc,
+      qualityRaw: qRaw,
+      suffix,
+      bass: m[4] || ''
+    };
+  }
+
+  function extractChordsFromText(text) {
+    const input = String(text || '');
+    const tokens = [];
+
+    // Check inline bracketed chords like [Am]Lời [F]hát
+    const bracketMatches = [...input.matchAll(/\[([^\]]+)\]/g)];
+    if (bracketMatches.length > 0) {
+      bracketMatches.forEach((bm) => {
+        const parsed = parseChordSymbol(bm[1]);
+        if (parsed) tokens.push(parsed);
+      });
+    }
+
+    // Also parse plain chord lines / chords-above-lyrics lines
+    const lines = input.split(/\r?\n/);
+    lines.forEach((line) => {
+      // Skip lines that are dominated by bracketed chords (already extracted)
+      if (/\[[^\]]+\]/.test(line)) return;
+      const rawWords = line
+        .trim()
+        .split(/[\s|,;]+/)
+        .map((w) => w.trim())
+        .filter((w) => w && !/^[-–—/\\:()]+$/.test(w));
+
+      if (!rawWords.length) return;
+      const parsedWords = rawWords.map((w) => parseChordSymbol(w));
+      const validCount = parsedWords.filter(Boolean).length;
+
+      // Guard against prose like "A day in C": only treat as chord line when ratio is high
+      // and either >= 2 tokens or single token isn't an ambiguous bare 'A'/'I' word
+      const hasComplexChord = parsedWords.some((p) => p && (p.qualityRaw || p.rootToken.length > 1 || p.bass));
+      const isChordLine =
+        (validCount / rawWords.length >= 0.7 && (validCount >= 2 || hasComplexChord)) ||
+        (rawWords.length === 1 && validCount === 1 && (hasComplexChord || /^[CDEFG]$/.test(rawWords[0])));
+
+      if (isChordLine) {
+        parsedWords.forEach((p) => {
+          if (p) tokens.push(p);
+        });
+      }
+    });
+
+    return tokens;
+  }
+
+  function transposeSingleChord(symbol, semitones, preferFlats) {
+    const parsed = parseChordSymbol(symbol);
+    if (!parsed) return symbol;
+    const shift = ((semitones % 12) + 12) % 12;
+    if (shift === 0) return symbol;
+
+    const newRootPc = (parsed.rootPc + shift) % 12;
+    const useFlats = preferFlats !== undefined ? preferFlats : [1, 3, 5, 8, 10].includes(newRootPc);
+    const newRoot = useFlats ? NOTE_FLAT[newRootPc] : NOTE_SHARP[newRootPc];
+
+    let newBass = '';
+    if (parsed.bass) {
+      const bassNote = parsed.bass.slice(1);
+      const bParsed = parseChordSymbol(bassNote);
+      if (bParsed) {
+        const nbPc = (bParsed.rootPc + shift) % 12;
+        const nbName = useFlats ? NOTE_FLAT[nbPc] : NOTE_SHARP[nbPc];
+        newBass = '/' + nbName;
+      }
+    }
+    return newRoot + parsed.qualityRaw + newBass;
+  }
+
+  function transposeChordText(text, semitones, preferFlats) {
+    const shift = ((semitones % 12) + 12) % 12;
+    if (shift === 0) return String(text || '');
+    const lines = String(text || '').split(/\r?\n/);
+
+    return lines
+      .map((line) => {
+        if (/\[[^\]]+\]/.test(line)) {
+          return line.replace(/\[([^\]]+)\]/g, (full, inner) => {
+            const p = parseChordSymbol(inner);
+            if (!p) return full;
+            return `[${transposeSingleChord(inner, shift, preferFlats)}]`;
+          });
+        }
+        const rawWords = line
+          .trim()
+          .split(/[\s|,;]+/)
+          .filter((w) => w && !/^[-–—/\\:()]+$/.test(w));
+        if (!rawWords.length) return line;
+        const parsedWords = rawWords.map((w) => parseChordSymbol(w));
+        const validCount = parsedWords.filter(Boolean).length;
+        const hasComplexChord = parsedWords.some((p) => p && (p.qualityRaw || p.rootToken.length > 1 || p.bass));
+        const isChordLine =
+          (validCount / rawWords.length >= 0.7 && (validCount >= 2 || hasComplexChord)) ||
+          (rawWords.length === 1 && validCount === 1 && (hasComplexChord || /^[CDEFG]$/.test(rawWords[0])));
+
+        if (!isChordLine) return line;
+
+        return line.replace(/[A-G][#b]?(?:maj7|M7|m7|min7|dim7|dim|aug|sus2|sus4|sus|add9|m6|6|9|7|5|m|min)?(?:\/[A-G][#b]?)?/g, (tok) => {
+          const p = parseChordSymbol(tok);
+          return p ? transposeSingleChord(tok, shift, preferFlats) : tok;
+        });
+      })
+      .join('\n');
+  }
+
+  const SUPER_EASY_OPEN = new Set([
+    'C', 'G', 'D', 'A', 'E', 'Am', 'Em', 'Dm',
+    'A7', 'E7', 'D7', 'G7', 'Cmaj7', 'Fmaj7', 'Am7', 'Em7',
+    'Cadd9', 'Dsus2', 'Dsus4', 'Asus2', 'Asus4'
+  ]);
+  const MODERATE_CHORDS = new Set(['F', 'B7', 'C7', 'Dm7', 'Bm7', 'Gmaj7', 'Amaj7', 'Esus4']);
+
+  function suggestCapoPositions(uniqueChords, keyRootPc, keyMode) {
+    const chords = Array.isArray(uniqueChords) && uniqueChords.length ? uniqueChords : [];
+    const results = [];
+
+    for (let capo = 0; capo <= 7; capo += 1) {
+      const shapeKeyPc = ((keyRootPc - capo) % 12 + 12) % 12;
+      const shapePrefFlats = Data ? Data.shouldPreferFlatsForKey(shapeKeyPc, keyMode) : false;
+      const shapeKeyNote = shapePrefFlats ? NOTE_FLAT[shapeKeyPc] : NOTE_SHARP[shapeKeyPc];
+      const shapeKeySymbol = shapeKeyNote + (keyMode === 'minor' ? 'm' : '');
+
+      let score = 0;
+      let easyCount = 0;
+      const shapeChords = chords.map((sym) => {
+        const tr = transposeSingleChord(sym, 12 - capo, shapePrefFlats);
+        const base = tr.split('/')[0];
+        if (SUPER_EASY_OPEN.has(base)) {
+          score += 3.0;
+          easyCount += 1;
+        } else if (MODERATE_CHORDS.has(base)) {
+          score += 1.0;
+        } else {
+          score -= 2.4;
+        }
+        return tr;
+      });
+
+      // Bonus if shape key is one of the 5 guitar C-A-G-E-D open families (or Em/Am/Dm)
+      const openMajorKeys = new Set([0, 7, 2, 9, 4]); // C, G, D, A, E
+      const openMinorKeys = new Set([9, 4, 2]); // Am, Em, Dm
+      if ((keyMode === 'major' && openMajorKeys.has(shapeKeyPc)) || (keyMode === 'minor' && openMinorKeys.has(shapeKeyPc))) {
+        score += 2.2;
+      }
+
+      // Slight penalty for high capo frets so Capo 0 wins if song is already open-chord friendly
+      score -= capo * 0.25;
+
+      results.push({
+        capo,
+        score: Number(score.toFixed(2)),
+        easyRatio: chords.length ? Number((easyCount / chords.length).toFixed(2)) : 1,
+        shapeKeyPc,
+        shapeKeySymbol,
+        shapeChords
+      });
+    }
+
+    results.sort((a, b) => b.score - a.score || a.capo - b.capo);
+    return results.slice(0, 4);
+  }
+
+  function analyzeChordText(text) {
+    const tokens = extractChordsFromText(text);
+    if (tokens.length === 0) {
+      return {
+        ok: false,
+        tokens: [],
+        uniqueChords: [],
+        key: null,
+        relativeKey: null,
+        keyCandidates: [],
+        analyzedChords: [],
+        capoSuggestions: [],
+        diatonicChords: []
+      };
+    }
+
+    // Build synthetic chroma + event list from parsed text chords
+    const avgChroma = new Float32Array(12);
+    const avgBassChroma = new Float32Array(12);
+    const events = tokens.map((tok, idx) => {
+      const weight = idx === 0 || idx === tokens.length - 1 ? 1.35 : 1.0;
+      const specIntervals =
+        tok.suffix === 'm' || tok.suffix === 'm7'
+          ? [0, 3, 7]
+          : tok.suffix === 'dim'
+          ? [0, 3, 6]
+          : tok.suffix === 'sus2'
+          ? [0, 2, 7]
+          : tok.suffix === 'sus4'
+          ? [0, 5, 7]
+          : [0, 4, 7];
+
+      specIntervals.forEach((iv, iPos) => {
+        avgChroma[(tok.rootPc + iv) % 12] += weight * (iPos === 0 ? 1.2 : 1.0);
+      });
+      avgBassChroma[tok.rootPc] += weight;
+
+      return {
+        rootPc: tok.rootPc,
+        suffix: tok.suffix,
+        symbol: tok.symbol,
+        durationSec: 1.0
+      };
+    });
+
+    l2Normalize(avgChroma);
+    l2Normalize(avgBassChroma);
+
+    const keyInfo = detectKeyFromChromaAndChords(avgChroma, avgBassChroma, events);
+
+    const uniqueChords = [];
+    const seen = new Set();
+    const analyzedChords = tokens.map((tok) => {
+      if (!seen.has(tok.symbol)) {
+        seen.add(tok.symbol);
+        uniqueChords.push(tok.symbol);
+      }
+      const rf = getRomanAndFunction(tok.rootPc, tok.suffix, keyInfo.key.rootPc, keyInfo.key.mode);
+      const resolved = Data ? Data.resolveChordForSymbol(tok.symbol) : { id: tok.symbol };
+      return {
+        symbol: tok.symbol,
+        chordId: resolved.id,
+        rootPc: tok.rootPc,
+        suffix: tok.suffix,
+        roman: rf.roman,
+        functionRole: rf.functionRole,
+        inKey: rf.inKey
+      };
+    });
+
+    const capoSuggestions = suggestCapoPositions(uniqueChords, keyInfo.key.rootPc, keyInfo.key.mode);
+    const diatonicInfo = Data ? Data.getKeyDiatonicChords(keyInfo.key.rootPc, keyInfo.key.mode) : null;
+
+    return {
+      ok: true,
+      tokens,
+      uniqueChords,
+      key: keyInfo.key,
+      relativeKey: keyInfo.relativeKey,
+      keyCandidates: keyInfo.candidates,
+      analyzedChords,
+      capoSuggestions,
+      diatonicChords: diatonicInfo ? diatonicInfo.chords : [],
+      harmonicV7: diatonicInfo ? diatonicInfo.harmonicV7 : null
+    };
+  }
+
+  // ==================== BUILT-IN SYNTHESIZED DEMO SONGS ====================
+  const DEMO_SONGS = [
+    {
+      id: 'demo_pop_g',
+      titleVi: 'Pop Acoustic — Tone Sol Trưởng (G–D–Em–C)',
+      titleEn: 'Pop Acoustic — G Major (G–D–Em–C)',
+      chords: ['G', 'D', 'Em', 'C', 'G', 'D', 'C', 'G'],
+      expectedKey: 'G',
+      bpm: 96
+    },
+    {
+      id: 'demo_vpop_c',
+      titleVi: 'Ballad Canon — Tone Đô Trưởng (C–G–Am–Em–F–C–Dm–G)',
+      titleEn: 'Canon Ballad — C Major (C–G–Am–Em–F–C–Dm–G)',
+      chords: ['C', 'G', 'Am', 'Em', 'F', 'C', 'Dm', 'G'],
+      expectedKey: 'C',
+      bpm: 86
+    },
+    {
+      id: 'demo_ballad_am',
+      titleVi: 'Ballad Trữ Tình — Tone La Thứ (Am–F–C–G–Dm–E7–Am)',
+      titleEn: 'Minor Ballad — A Minor (Am–F–C–G–Dm–E7–Am)',
+      chords: ['Am', 'F', 'C', 'G', 'Dm', 'E7', 'Am', 'Am'],
+      expectedKey: 'Am',
+      bpm: 84
+    },
+    {
+      id: 'demo_capo_eb',
+      titleVi: 'Tone Cao Cần Capo — Eb Major (Eb–Bb–Cm–Ab)',
+      titleEn: 'Capo Friendly — Eb Major (Eb–Bb–Cm–Ab)',
+      chords: ['Eb', 'Bb', 'Cm', 'Ab', 'Eb', 'Bb', 'Ab', 'Eb'],
+      expectedKey: 'Eb',
+      bpm: 92
+    }
+  ];
+
+  function synthesizeDemoAudio(chords, bpm, sampleRate) {
+    const sr = sampleRate || 22050;
+    const tempo = bpm || 92;
+    const barDur = (60 / tempo) * 4;
+    const totalDur = chords.length * barDur + 0.35;
+    const totalSamples = Math.floor(totalDur * sr);
+    const out = new Float32Array(totalSamples);
+    const tuningMidi = Data ? Data.TUNINGS.standard.midi : [40, 45, 50, 55, 59, 64];
+
+    const pluckCache = new Map();
+    const noteDur = Math.min(2.1, barDur * 0.72);
+    const getPluck = (midi) => {
+      if (pluckCache.has(midi)) return pluckCache.get(midi);
+      const freq = 440 * Math.pow(2, (midi - 69) / 12);
+      const buf = AudioMod
+        ? AudioMod.synthesizeKarplusStrongSamples(freq, sr, noteDur, 'acoustic', midi * 73 + 17)
+        : new Float32Array(Math.floor(sr * noteDur));
+      pluckCache.set(midi, buf);
+      return buf;
+    };
+
+    const fadeSamples = Math.max(1, Math.floor(sr * 0.04));
+    const mixStrum = (frets, startTimeSec, barEndTimeSec, gain) => {
+      const barEndIdx = Math.min(totalSamples, Math.floor(barEndTimeSec * sr));
+      const fadeStartIdx = barEndIdx - fadeSamples;
+      let stringOffset = 0;
+      for (let s = 0; s < 6; s += 1) {
+        if (frets[s] < 0) continue;
+        const midi = tuningMidi[s] + frets[s];
+        const buf = getPluck(midi);
+        const startIdx = Math.floor((startTimeSec + stringOffset) * sr);
+        const maxWrite = Math.min(buf.length, barEndIdx - startIdx);
+        for (let i = 0; i < maxWrite; i += 1) {
+          const sampleIdx = startIdx + i;
+          const env = sampleIdx >= fadeStartIdx ? Math.max(0, (barEndIdx - sampleIdx) / fadeSamples) : 1;
+          out[sampleIdx] += buf[i] * gain * env;
+        }
+        stringOffset += 0.018;
+      }
+    };
+
+    chords.forEach((cid, barIdx) => {
+      const chord = Data ? Data.resolveChordForSymbol(cid) : { voicings: [{ frets: [-1, 3, 2, 0, 1, 0] }] };
+      const frets = chord.voicings[0].frets;
+      const barStart = barIdx * barDur;
+      const barEnd = (barIdx + 1) * barDur;
+      const beatSec = 60 / tempo;
+
+      mixStrum(frets, barStart, barEnd, 0.42);
+      mixStrum(frets, barStart + beatSec, barEnd, 0.24);
+      mixStrum(frets, barStart + beatSec * 2, barEnd, 0.34);
+      mixStrum(frets, barStart + beatSec * 3, barEnd, 0.25);
+    });
+
+    // Soft limiter / normalization
+    let pk = 0;
+    for (let i = 0; i < out.length; i += 1) {
+      const av = Math.abs(out[i]);
+      if (av > pk) pk = av;
+    }
+    if (pk > 0.001) {
+      const scale = 0.85 / pk;
+      for (let i = 0; i < out.length; i += 1) {
+        out[i] *= scale;
+      }
+    }
+
+    return { samples: out, sampleRate: sr, durationSec: totalDur };
+  }
+
+  // ==================== LIVE MICROPHONE CHORD & KEY LISTENER ====================
+  class LiveSongListener {
+    constructor(opts) {
+      this.opts = opts || {};
+      this.ctx = null;
+      this.stream = null;
+      this.source = null;
+      this.analyser = null;
+      this.timeBuf = null;
+      this.fftSize = 8192;
+      this.reBuf = new Float32Array(this.fftSize);
+      this.imBuf = new Float32Array(this.fftSize);
+      this.magBuf = new Float32Array((this.fftSize >> 1) + 1);
+      this.isRunning = false;
+      this.timerId = null;
+      this.resetHistory();
+    }
+
+    resetHistory() {
+      this.accumChroma = new Float32Array(12);
+      this.accumBass = new Float32Array(12);
+      this.chordHistory = [];
+      this.recentScores = [];
+      this.currentChord = null;
+      this.currentKeyInfo = null;
+      this.lastChroma = new Float32Array(12);
+      this.lastBass = new Float32Array(12);
+    }
+
+    async start() {
+      if (this.isRunning) return true;
+      if (
+        typeof navigator === 'undefined' ||
+        !navigator.mediaDevices ||
+        typeof navigator.mediaDevices.getUserMedia !== 'function'
+      ) {
+        this._emitStatus('unavailable', 'Microphone API unavailable in this browser context.');
+        return false;
+      }
+
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          }
+        });
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioCtx();
+        if (this.ctx.state === 'suspended') {
+          await this.ctx.resume();
+        }
+        this.source = this.ctx.createMediaStreamSource(this.stream);
+        this.analyser = this.ctx.createAnalyser();
+        this.analyser.fftSize = this.fftSize;
+        this.timeBuf = new Float32Array(this.fftSize);
+        this.source.connect(this.analyser);
+
+        this.isRunning = true;
+        this._emitStatus('listening', 'Listening — play chords or music near your microphone.');
+        this.timerId = setInterval(() => this._step(), 180);
+        return true;
+      } catch (_) {
+        this.stop();
+        this._emitStatus('unavailable', 'Microphone access denied or unavailable.');
+        return false;
+      }
+    }
+
+    stop() {
+      this.isRunning = false;
+      if (this.timerId !== null) {
+        clearInterval(this.timerId);
+        this.timerId = null;
+      }
+      if (this.source) {
+        try {
+          this.source.disconnect();
+        } catch (_) {}
+        this.source = null;
+      }
+      if (this.stream) {
+        this.stream.getTracks().forEach((tr) => {
+          try {
+            tr.stop();
+          } catch (_) {}
+        });
+        this.stream = null;
+      }
+      if (this.ctx) {
+        try {
+          this.ctx.close();
+        } catch (_) {}
+        this.ctx = null;
+      }
+      this.analyser = null;
+      this._emitStatus('idle', 'Microphone stopped.');
+    }
+
+    _emitStatus(state, message) {
+      if (typeof this.opts.onStatus === 'function') {
+        this.opts.onStatus(state, message);
+      }
+    }
+
+    _step() {
+      if (!this.isRunning || !this.analyser || !this.ctx) return;
+      this.analyser.getFloatTimeDomainData(this.timeBuf);
+      let sumSq = 0;
+      for (let i = 0; i < this.timeBuf.length; i += 1) {
+        sumSq += this.timeBuf[i] * this.timeBuf[i];
+      }
+      const rms = Math.sqrt(sumSq / this.timeBuf.length);
+      if (rms < 0.008) {
+        if (typeof this.opts.onUpdate === 'function') {
+          this.opts.onUpdate({
+            silent: true,
+            chroma: Array.from(this.lastChroma),
+            bassChroma: Array.from(this.lastBass),
+            currentChord: this.currentChord,
+            keyInfo: this.currentKeyInfo,
+            chordHistory: this.chordHistory.slice()
+          });
+        }
+        return;
+      }
+
+      computeMagnitudeSpectrum(this.timeBuf, this.fftSize, this.reBuf, this.imBuf, this.magBuf);
+      const { fullChroma, bassChroma } = computeFrameChroma(this.magBuf, this.ctx.sampleRate, this.fftSize);
+      this.lastChroma = fullChroma;
+      this.lastBass = bassChroma;
+
+      for (let c = 0; c < 12; c += 1) {
+        this.accumChroma[c] += fullChroma[c] * rms;
+        this.accumBass[c] += bassChroma[c] * rms;
+      }
+
+      const scores = scoreFrameAgainstTemplates(fullChroma, bassChroma, null);
+      this.recentScores.push(scores);
+      if (this.recentScores.length > 3) this.recentScores.shift();
+
+      let bestIdx = 0;
+      let bestVal = -Infinity;
+      for (let c = 0; c < NUM_CHORDS; c += 1) {
+        let avgS = 0;
+        for (let r = 0; r < this.recentScores.length; r += 1) {
+          avgS += this.recentScores[r][c];
+        }
+        avgS /= this.recentScores.length;
+        if (avgS > bestVal) {
+          bestVal = avgS;
+          bestIdx = c;
+        }
+      }
+
+      const tmpl = CHORD_TEMPLATES[bestIdx];
+      this.currentChord = {
+        symbol: tmpl.symbol,
+        rootPc: tmpl.rootPc,
+        suffix: tmpl.suffix,
+        quality: tmpl.quality,
+        confidence: Math.max(0, Math.min(1, bestVal))
+      };
+
+      const lastHist = this.chordHistory[this.chordHistory.length - 1];
+      if (!lastHist || lastHist.symbol !== tmpl.symbol) {
+        this.chordHistory.push({
+          symbol: tmpl.symbol,
+          rootPc: tmpl.rootPc,
+          suffix: tmpl.suffix,
+          durationSec: 1
+        });
+        if (this.chordHistory.length > 32) this.chordHistory.shift();
+      } else {
+        lastHist.durationSec += 0.18;
+      }
+
+      const normC = new Float32Array(this.accumChroma);
+      const normB = new Float32Array(this.accumBass);
+      l2Normalize(normC);
+      l2Normalize(normB);
+      this.currentKeyInfo = detectKeyFromChromaAndChords(normC, normB, this.chordHistory);
+
+      if (typeof this.opts.onUpdate === 'function') {
+        this.opts.onUpdate({
+          silent: false,
+          chroma: Array.from(fullChroma),
+          bassChroma: Array.from(bassChroma),
+          currentChord: this.currentChord,
+          keyInfo: this.currentKeyInfo,
+          chordHistory: this.chordHistory.slice()
+        });
+      }
+    }
+  }
+
+  const exported = {
+    fftRadix2,
+    computeMagnitudeSpectrum,
+    downsampleToMono,
+    computeFrameChroma,
+    CHORD_TEMPLATES,
+    analyzeAudioSamples,
+    detectKeyFromChromaAndChords,
+    estimateTempo,
+    computeWaveformPeaks,
+    parseChordSymbol,
+    extractChordsFromText,
+    analyzeChordText,
+    transposeSingleChord,
+    transposeChordText,
+    suggestCapoPositions,
+    getRomanAndFunction,
+    DEMO_SONGS,
+    synthesizeDemoAudio,
+    LiveSongListener
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = exported;
+  }
+  if (rootScope) {
+    rootScope.FretCraftAnalyzer = exported;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

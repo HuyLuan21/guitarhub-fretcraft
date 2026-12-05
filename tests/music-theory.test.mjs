@@ -139,7 +139,7 @@ test('Progressions, strumming patterns, curriculum, and practice routines cross-
     for (const lesson of stage.lessons) {
       lessonCount += 1;
       const { tab, params } = lesson.launchAction;
-      assert.ok(['learn', 'chords', 'jam', 'fretboard', 'tuner', 'drills'].includes(tab));
+      assert.ok(['learn', 'analyzer', 'theory', 'chords', 'jam', 'fretboard', 'tuner', 'drills'].includes(tab));
       if (params.chordId) assert.ok(validChordIds.has(params.chordId));
       if (params.chordA) assert.ok(validChordIds.has(params.chordA));
       if (params.chordB) assert.ok(validChordIds.has(params.chordB));
@@ -148,6 +148,48 @@ test('Progressions, strumming patterns, curriculum, and practice routines cross-
       if (params.scaleId) assert.ok(validScaleIds.has(params.scaleId));
     }
   }
-  assert.equal(lessonCount, 18);
-  assert.equal(Data.PRACTICE_ROUTINES.length, 3);
+  assert.equal(lessonCount, 21);
+  assert.equal(Data.PRACTICE_ROUTINES.length, 4);
 });
+
+test('resolveChordForSymbol resolves enharmonics, slash chords, and builds valid movable voicings across 12 keys', () => {
+  const std = Data.TUNINGS.standard.midi;
+  assert.equal(Data.resolveChordForSymbol('Db').id, 'C#');
+  assert.equal(Data.resolveChordForSymbol('C/G').id, 'C');
+  assert.equal(Data.resolveChordForSymbol('Abm').id, 'G#m');
+
+  const roots = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+  const quals = ['', 'm', '7', 'maj7', 'm7', 'dim', 'aug', 'sus2', 'sus4', 'add9', '5'];
+  for (const r of roots) {
+    for (const q of quals) {
+      const ch = Data.resolveChordForSymbol(r + q);
+      const v = ch.voicings[0];
+      const allowed = new Set(ch.intervals);
+      const sounded = new Set();
+      for (let s = 0; s < 6; s += 1) {
+        if (v.frets[s] >= 0) {
+          const iv = (((std[s] + v.frets[s]) % 12) - ch.root + 12) % 12;
+          assert.ok(allowed.has(iv), `${r + q}: invalid interval ${iv} on string ${s}`);
+          sounded.add(iv);
+        }
+      }
+      assert.ok(sounded.has(0), `${r + q}: missing root`);
+    }
+  }
+});
+
+test('Circle of Fifths, Diatonic Chords, Intervals, Chord Formulas, and Theory Progressions are valid', () => {
+  assert.equal(Data.CIRCLE_OF_FIFTHS.length, 12);
+  assert.equal(Data.INTERVALS_TABLE.length, 13);
+  assert.equal(Data.CHORD_FORMULAS.length, 10);
+  assert.equal(Data.THEORY_PROGRESSIONS.length, 8);
+  assert.equal(Data.THEORY_GUIDES.length, 4);
+
+  const gMaj = Data.getKeyDiatonicChords(7, 'major');
+  assert.deepEqual(gMaj.chords.map((c) => c.symbol), ['G', 'Am', 'Bm', 'C', 'D', 'Em', 'F#dim']);
+
+  const aMin = Data.getKeyDiatonicChords(9, 'minor');
+  assert.deepEqual(aMin.chords.map((c) => c.symbol), ['Am', 'Bdim', 'C', 'Dm', 'Em', 'F', 'G']);
+  assert.equal(aMin.harmonicV7.symbol, 'E7');
+});
+

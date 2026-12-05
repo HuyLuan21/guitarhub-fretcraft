@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="vi" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FretCraft Guitar Studio — Learn Chords, Strumming, Scales &amp; Tuning</title>
-  <meta name="description" content="Practical interactive guitar learning studio featuring a 6-stage guided curriculum, 43-chord library with anchor-finger switch trainer, strumming progression jammer, 15-fret scale explorer, chromatic tuner, metronome, and ear drills." />
+  <title>FretCraft Guitar Studio — Học Guitar, Nhạc Lý &amp; Dò Tone Bài Hát</title>
+  <meta name="description" content="Ứng dụng học guitar, nhạc lý thực hành (Vòng Bậc 5, cấu tạo hợp âm, quãng, Capo) và dò tone &amp; hợp âm bài hát từ file âm thanh, micro và lời bài hát." />
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="theme-standalone.css" />
   <link rel="stylesheet" href="styles.css" />
@@ -14,39 +14,43 @@
     <header class="fc-header">
       <div class="fc-brand">
         <h1 id="app-title" class="fc-brand-title">FretCraft</h1>
-        <span class="fc-brand-sub">Guitar Practice Studio</span>
+        <span class="fc-brand-sub" data-i18n="brandSub">Học Guitar, Nhạc Lý &amp; Dò Tone</span>
       </div>
 
       <div class="fc-header-controls">
+        <button id="global-lang-btn" type="button" class="fc-btn fc-btn-sm" aria-label="Switch language VI/EN">VI / EN</button>
+
         <label class="fc-flex-row" style="gap:6px; font-size:12px; color:var(--muted-foreground);">
-          Tone
+          <span data-i18n="lblTone">Âm sắc</span>
           <select id="global-tone-select" class="fc-select" aria-label="Guitar tone preset">
-            <option value="acoustic">Acoustic Steel</option>
-            <option value="electric">Electric Clean</option>
-            <option value="nylon">Nylon Classical</option>
+            <option value="acoustic" data-i18n="toneAcoustic">Acoustic Dây Sắt</option>
+            <option value="electric" data-i18n="toneElectric">Electric Sạch</option>
+            <option value="nylon" data-i18n="toneNylon">Nylon Cổ Điển</option>
           </select>
         </label>
 
-        <button id="global-tuning-btn" type="button" class="fc-btn fc-btn-sm">Tuning: Standard</button>
-        <button id="global-lefthanded-btn" type="button" class="fc-btn fc-btn-sm" aria-pressed="false">Left-Handed</button>
-        <button id="global-mute-btn" type="button" class="fc-btn fc-btn-sm">Sound On</button>
+        <button id="global-tuning-btn" type="button" class="fc-btn fc-btn-sm">Dây: Standard</button>
+        <button id="global-lefthanded-btn" type="button" class="fc-btn fc-btn-sm" aria-pressed="false" data-i18n="btnLeftHanded">Tay Trái</button>
+        <button id="global-mute-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="btnSoundOn">Bật Tiếng</button>
 
         <label class="fc-flex-row" style="gap:6px; font-size:12px; color:var(--muted-foreground);">
-          Vol
+          <span data-i18n="lblVol">Âm lượng</span>
           <input id="global-volume-range" type="range" min="0" max="100" value="80" class="fc-range" style="width:72px;" aria-label="Master volume" />
         </label>
 
-        <button id="standalone-theme-btn" type="button" class="fc-btn fc-btn-sm">Light Mode</button>
+        <button id="standalone-theme-btn" type="button" class="fc-btn fc-btn-sm">Nền Sáng</button>
       </div>
     </header>
 
     <nav id="main-tabs" class="fc-nav" role="tablist" aria-label="Studio sections">
-      <button id="tab-btn-learn" type="button" role="tab" aria-selected="true" class="fc-tab-btn is-active">Learn</button>
-      <button id="tab-btn-chords" type="button" role="tab" aria-selected="false" class="fc-tab-btn">Chords</button>
-      <button id="tab-btn-jam" type="button" role="tab" aria-selected="false" class="fc-tab-btn">Jam</button>
-      <button id="tab-btn-fretboard" type="button" role="tab" aria-selected="false" class="fc-tab-btn">Fretboard</button>
-      <button id="tab-btn-tuner" type="button" role="tab" aria-selected="false" class="fc-tab-btn">Tuner &amp; Tempo</button>
-      <button id="tab-btn-drills" type="button" role="tab" aria-selected="false" class="fc-tab-btn">Drills</button>
+      <button id="tab-btn-learn" type="button" role="tab" aria-selected="true" class="fc-tab-btn is-active" data-i18n="tabLearn">Lộ Trình</button>
+      <button id="tab-btn-analyzer" type="button" role="tab" aria-selected="false" class="fc-tab-btn" data-i18n="tabAnalyzer">Dò Tone &amp; Hợp Âm</button>
+      <button id="tab-btn-theory" type="button" role="tab" aria-selected="false" class="fc-tab-btn" data-i18n="tabTheory">Nhạc Lý</button>
+      <button id="tab-btn-chords" type="button" role="tab" aria-selected="false" class="fc-tab-btn" data-i18n="tabChords">Hợp Âm</button>
+      <button id="tab-btn-jam" type="button" role="tab" aria-selected="false" class="fc-tab-btn" data-i18n="tabJam">Đệm Hát</button>
+      <button id="tab-btn-fretboard" type="button" role="tab" aria-selected="false" class="fc-tab-btn" data-i18n="tabFretboard">Cần Đàn</button>
+      <button id="tab-btn-tuner" type="button" role="tab" aria-selected="false" class="fc-tab-btn" data-i18n="tabTuner">Lên Dây &amp; Nhịp</button>
+      <button id="tab-btn-drills" type="button" role="tab" aria-selected="false" class="fc-tab-btn" data-i18n="tabDrills">Luyện Tập</button>
     </nav>
 
     <main>
@@ -55,19 +59,19 @@
         <div class="fc-grid-2" style="margin-bottom:16px;">
           <div class="fc-card">
             <div class="fc-flex-between" style="margin-bottom:10px;">
-              <h2 class="fc-section-title" style="margin:0;">Practice Progress</h2>
-              <span id="learn-stat-completed" class="fc-badge fc-badge-primary">0 / 18 lessons</span>
+              <h2 class="fc-section-title" style="margin:0;" data-i18n="learnProgressTitle">Tiến Độ Luyện Tập</h2>
+              <span id="learn-stat-completed" class="fc-badge fc-badge-primary">0 / 21 bài học</span>
             </div>
             <div class="fc-progress-track" style="margin-bottom:12px;">
               <div id="learn-progress-fill" class="fc-progress-fill" style="width:0%;"></div>
             </div>
             <div class="fc-flex-row" style="gap:16px;">
               <div class="fc-surface-inset" style="flex:1; min-width:120px;">
-                <span class="fc-label">Today's Practice</span>
+                <span class="fc-label" data-i18n="learnToday">Hôm nay</span>
                 <strong id="learn-stat-minutes" class="fc-tabular" style="font-size:18px;">0 min</strong>
               </div>
               <div class="fc-surface-inset" style="flex:1; min-width:120px;">
-                <span class="fc-label">Practice Streak</span>
+                <span class="fc-label" data-i18n="learnStreak">Chuỗi ngày</span>
                 <strong id="learn-stat-streak" class="fc-tabular" style="font-size:18px;">1 day</strong>
               </div>
             </div>
@@ -75,14 +79,14 @@
 
           <div class="fc-card">
             <div class="fc-flex-between" style="margin-bottom:8px;">
-              <h2 class="fc-section-title" style="margin:0;">Guided Daily Routine</h2>
+              <h2 class="fc-section-title" style="margin:0;" data-i18n="learnRoutineTitle">Bài Tập Hàng Ngày</h2>
               <span id="routine-timer-display" class="fc-mono" style="font-size:20px; font-weight:800; color:var(--primary);">01:00</span>
             </div>
             <div class="fc-flex-row" style="margin-bottom:8px;">
               <select id="routine-select" class="fc-select" style="flex:1; min-width:180px;" aria-label="Select practice routine"></select>
-              <button id="routine-start-btn" type="button" class="fc-btn fc-btn-sm fc-btn-primary">Start Block</button>
-              <button id="routine-next-btn" type="button" class="fc-btn fc-btn-sm">Next</button>
-              <button id="routine-reset-btn" type="button" class="fc-btn fc-btn-sm">Reset</button>
+              <button id="routine-start-btn" type="button" class="fc-btn fc-btn-sm fc-btn-primary">Bắt Đầu</button>
+              <button id="routine-next-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="routineNext">Tiếp</button>
+              <button id="routine-reset-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="routineReset">Đặt Lại</button>
             </div>
             <p id="routine-desc" class="fc-muted" style="margin:0 0 10px;"></p>
             <div id="routine-blocks-list" style="display:flex; flex-direction:column; gap:6px;"></div>
@@ -102,18 +106,395 @@
         <div id="curriculum-lessons-grid" class="fc-grid-3"></div>
       </section>
 
-      <!-- TAB 2: CHORDS -->
+      <!-- TAB 2: SONG KEY & CHORD ANALYZER -->
+      <section id="panel-analyzer" role="tabpanel" aria-labelledby="tab-btn-analyzer" class="fc-hidden">
+        <div class="fc-flex-row" style="margin-bottom:14px;">
+          <button id="an-sub-audio" type="button" class="fc-btn is-selected" data-i18n="anSubAudio">Dò Từ File Nhạc / Bài Mẫu</button>
+          <button id="an-sub-mic" type="button" class="fc-btn" data-i18n="anSubMic">Nghe Trực Tiếp Qua Micro</button>
+          <button id="an-sub-text" type="button" class="fc-btn" data-i18n="anSubText">Dò Từ Hợp Âm / Lời Bài Hát</button>
+        </div>
+
+        <!-- Sub-view 1: Audio File & Demo Tracks -->
+        <div id="analyzer-audio-view" style="display:flex; flex-direction:column; gap:16px;">
+          <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+            <div id="analyzer-dropzone" class="fc-dropzone">
+              <input id="analyzer-file-input" type="file" accept="audio/*" class="fc-sr-only" aria-label="Upload audio file for chord and key detection" />
+              <div style="display:flex; flex-direction:column; gap:6px; align-items:center;">
+                <strong style="font-size:15px;" data-i18n="anDropTitle">Kéo thả hoặc chọn file nhạc (MP3, WAV, M4A, OGG)</strong>
+                <span class="fc-muted" style="max-width:620px; text-align:center;" data-i18n="anDropSub">Xử lý 100% trên trình duyệt bằng thuật toán FFT Chromagram + Viterbi HMM — không gửi audio lên server.</span>
+                <button id="analyzer-choose-btn" type="button" class="fc-btn fc-btn-primary" style="margin-top:4px;" data-i18n="anChooseFile">Chọn File Nhạc</button>
+              </div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              <span class="fc-label" data-i18n="anDemoLabel">Hoặc thử ngay bài guitar mẫu để kiểm tra độ chính xác:</span>
+              <div id="analyzer-demo-list" class="fc-flex-row"></div>
+            </div>
+
+            <div id="analyzer-audio-status" class="fc-surface-inset fc-muted" data-i18n="anStatusIdle">Tải lên file nhạc hoặc bấm một bài mẫu để phân tích tone và hợp âm theo thời gian.</div>
+          </div>
+
+          <div id="analyzer-audio-results" class="fc-hidden" style="display:flex; flex-direction:column; gap:16px;">
+            <div class="fc-grid-4">
+              <div class="fc-card">
+                <span class="fc-label" data-i18n="anKeyMain">Tone Chính Phát Hiện</span>
+                <strong id="an-key-main" style="font-size:20px; color:var(--primary);">—</strong>
+              </div>
+              <div class="fc-card">
+                <span class="fc-label" data-i18n="anKeyRel">Giọng Song Song</span>
+                <strong id="an-key-rel" style="font-size:17px;">—</strong>
+              </div>
+              <div class="fc-card">
+                <span class="fc-label" data-i18n="anBpmLabel">Nhịp Độ Ước Lượng</span>
+                <strong id="an-bpm-val" class="fc-mono" style="font-size:20px;">— BPM</strong>
+              </div>
+              <div class="fc-card">
+                <span class="fc-label" data-i18n="anCapoBest">Gợi Ý Kẹp Capo Dễ Đánh</span>
+                <strong id="an-capo-best" style="font-size:16px; color:var(--success);">—</strong>
+              </div>
+            </div>
+
+            <div class="fc-card" style="display:flex; flex-direction:column; gap:10px;">
+              <div class="fc-flex-between">
+                <span class="fc-label" style="margin:0;" data-i18n="anCandidatesTitle">Xác Suất Các Tone Ứng Viên</span>
+                <div class="fc-flex-row">
+                  <button id="an-send-jam-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anSendJam">Chuyển Sang Đệm Hát</button>
+                  <button id="an-send-fb-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anSendFretboard">Mở Âm Giai Trên Cần Đàn</button>
+                </div>
+              </div>
+              <div id="an-candidates-list" class="fc-flex-row"></div>
+            </div>
+
+            <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+              <div class="fc-flex-between">
+                <div class="fc-flex-row">
+                  <button id="an-play-btn" type="button" class="fc-btn fc-btn-primary" data-i18n="anPlayTrack">Phát Nhạc &amp; Theo Dõi</button>
+                  <button id="an-restart-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anRestartTrack">Phát Từ Đầu</button>
+                  <span id="an-time-display" class="fc-badge fc-mono">00:00 / 00:00</span>
+                </div>
+                <label class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
+                  <span data-i18n="anCapoLabel">Thử Kẹp Capo</span>
+                  <select id="an-capo-select" class="fc-select" aria-label="Analyzer capo view">
+                    <option value="0">0 (Gốc)</option>
+                    <option value="1">Capo 1</option>
+                    <option value="2">Capo 2</option>
+                    <option value="3">Capo 3</option>
+                    <option value="4">Capo 4</option>
+                    <option value="5">Capo 5</option>
+                    <option value="6">Capo 6</option>
+                    <option value="7">Capo 7</option>
+                  </select>
+                </label>
+              </div>
+
+              <span class="fc-label" data-i18n="anWaveformTitle">Sóng Âm &amp; Trục Thời Gian Hợp Âm (nhấp để tua)</span>
+              <div id="an-waveform-host"></div>
+
+              <div>
+                <span class="fc-label" data-i18n="anTimelineTitle">Dòng Thời Gian Hợp Âm Phát Hiện</span>
+                <div id="an-timeline-strip" class="fc-timeline-strip"></div>
+              </div>
+            </div>
+
+            <div class="fc-grid-analyzer-live">
+              <div class="fc-card" style="display:flex; flex-direction:column; gap:10px;">
+                <span class="fc-label" data-i18n="anLiveChromaTitle">Phổ 12 Nốt Nhạc Trực Quan (Chromagram)</span>
+                <div id="an-chroma-host"></div>
+                <div>
+                  <span class="fc-label" data-i18n="anDiatonicInKey">Bộ 7 Hợp Âm Tự Nhiên Trong Tone Này</span>
+                  <div id="an-diatonic-strip" class="fc-flex-row"></div>
+                </div>
+              </div>
+
+              <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+                <div class="fc-grid-2">
+                  <div class="fc-surface-inset" style="text-align:center;">
+                    <span class="fc-label" data-i18n="anCurrentChord">Hợp Âm Hiện Tại</span>
+                    <div id="an-curr-chord-sym" style="font-size:24px; font-weight:800; color:var(--primary);">—</div>
+                    <div id="an-curr-chord-diag"></div>
+                  </div>
+                  <div class="fc-surface-inset" style="text-align:center;">
+                    <span class="fc-label" data-i18n="anNextChord">Hợp Âm Tiếp Theo</span>
+                    <div id="an-next-chord-sym" style="font-size:18px; font-weight:700; color:var(--muted-foreground);">—</div>
+                    <div id="an-next-chord-diag"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sub-view 2: Live Microphone Listener -->
+        <div id="analyzer-mic-view" class="fc-hidden" style="display:flex; flex-direction:column; gap:16px;">
+          <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+            <div class="fc-flex-between">
+              <div>
+                <h2 class="fc-section-title" style="margin:0;" data-i18n="anMicTitle">Dò Tone &amp; Hợp Âm Thời Gian Thực Qua Micro</h2>
+                <p class="fc-muted" style="margin:4px 0 0;" data-i18n="anMicDesc">Đàn một hợp âm guitar hoặc mở loa bài hát gần micro.</p>
+              </div>
+              <div class="fc-flex-row">
+                <button id="an-mic-btn" type="button" class="fc-btn fc-btn-primary" data-i18n="anMicStart">Bắt Đầu Nghe Micro</button>
+                <button id="an-mic-reset-btn" type="button" class="fc-btn" data-i18n="anMicReset">Xóa Lịch Sử</button>
+              </div>
+            </div>
+            <div id="an-mic-status" class="fc-surface-inset fc-muted">Microphone idle.</div>
+          </div>
+
+          <div class="fc-grid-analyzer-live">
+            <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+              <span class="fc-label" data-i18n="anLiveChromaTitle">Phổ 12 Nốt Nhạc Trực Quan (Chromagram)</span>
+              <div id="an-mic-chroma-host"></div>
+              <div class="fc-surface-inset">
+                <span class="fc-label" data-i18n="anKeyMain">Tone Chính Phát Hiện</span>
+                <strong id="an-mic-key-val" style="font-size:20px; color:var(--primary);">—</strong>
+                <div id="an-mic-candidates" class="fc-flex-row" style="margin-top:8px;"></div>
+              </div>
+            </div>
+
+            <div class="fc-card" style="display:flex; flex-direction:column; gap:10px; text-align:center;">
+              <span class="fc-label" data-i18n="anCurrentChord">Hợp Âm Hiện Tại</span>
+              <div id="an-mic-curr-sym" style="font-size:32px; font-weight:800; color:var(--primary);">—</div>
+              <div id="an-mic-curr-diag"></div>
+            </div>
+          </div>
+
+          <div class="fc-card">
+            <span class="fc-label" data-i18n="anMicHistory">Lịch Sử Hợp Âm Đã Bắt Được</span>
+            <div id="an-mic-history" class="fc-flex-row"></div>
+          </div>
+        </div>
+
+        <!-- Sub-view 3: Chord Sheet & Lyrics Parser -->
+        <div id="analyzer-text-view" class="fc-hidden" style="display:flex; flex-direction:column; gap:16px;">
+          <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+            <div>
+              <h2 class="fc-section-title" style="margin:0;" data-i18n="anTextTitle">Dán Hợp Âm Hoặc Lời Bài Hát Có Hợp Âm ([C]...)</h2>
+              <p class="fc-muted" style="margin:4px 0 0;" data-i18n="anTextDesc">Hỗ trợ cả danh sách hợp âm thuần lẫn định dạng [C]Lời bài [G]hát.</p>
+            </div>
+
+            <div id="an-text-presets" class="fc-flex-row"></div>
+
+            <textarea id="analyzer-text-input" class="fc-textarea" rows="5" data-i18n-placeholder="anTextPh" placeholder="[Am]Ngày hôm qua [F]em bước đi&#10;[C]Để lại đây [G]những nỗi sầu..."></textarea>
+
+            <div class="fc-flex-between">
+              <button id="an-text-analyze-btn" type="button" class="fc-btn fc-btn-primary" data-i18n="anTextAnalyze">Phân Tích Tone &amp; Bậc</button>
+
+              <div class="fc-flex-row">
+                <span class="fc-muted" data-i18n="anTextTranspose">Dịch Tone</span>
+                <button id="an-tr-down-btn" type="button" class="fc-btn fc-btn-sm">-1</button>
+                <span id="an-tr-val" class="fc-badge fc-mono">0</span>
+                <button id="an-tr-up-btn" type="button" class="fc-btn fc-btn-sm">+1</button>
+                <button id="an-tr-reset-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anTextResetTr">Về Tone Gốc</button>
+                <button id="an-text-copy-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anTextCopy">Chép Hợp Âm Đã Dịch</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="analyzer-text-results" class="fc-hidden" style="display:flex; flex-direction:column; gap:16px;">
+            <div class="fc-grid-3">
+              <div class="fc-card">
+                <span class="fc-label" data-i18n="anKeyMain">Tone Chính Phát Hiện</span>
+                <strong id="an-txt-key" style="font-size:22px; color:var(--primary);">—</strong>
+              </div>
+              <div class="fc-card">
+                <span class="fc-label" data-i18n="anKeyRel">Giọng Song Song</span>
+                <strong id="an-txt-rel" style="font-size:18px;">—</strong>
+              </div>
+              <div class="fc-card">
+                <span class="fc-label" data-i18n="anCandidatesTitle">Xác Suất Các Tone Ứng Viên</span>
+                <div id="an-txt-candidates" class="fc-flex-row" style="margin-top:4px;"></div>
+              </div>
+            </div>
+
+            <div class="fc-card" style="display:flex; flex-direction:column; gap:10px;">
+              <div class="fc-flex-between">
+                <h3 class="fc-section-title" style="margin:0;" data-i18n="anRomanTitle">Phân Tích Bậc La Mã &amp; Chức Năng Hòa Âm</h3>
+                <div class="fc-flex-row">
+                  <button id="an-txt-send-jam-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anSendJam">Chuyển Sang Đệm Hát</button>
+                  <button id="an-txt-send-fb-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anSendFretboard">Mở Âm Giai Trên Cần Đàn</button>
+                </div>
+              </div>
+              <div id="an-txt-roman-list" class="fc-flex-row"></div>
+            </div>
+
+            <div class="fc-grid-2">
+              <div class="fc-card" style="display:flex; flex-direction:column; gap:10px;">
+                <h3 class="fc-section-title" style="margin:0;" data-i18n="anCapoTableTitle">Bảng Chọn Capo Đánh Thế Tay Mở Dễ Nhất</h3>
+                <div id="an-txt-capo-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+              </div>
+
+              <div class="fc-card" style="display:flex; flex-direction:column; gap:10px;">
+                <h3 class="fc-section-title" style="margin:0;" data-i18n="anPreviewTitle">Bản Xem Trước Sau Khi Dịch Tone</h3>
+                <pre id="an-txt-preview" class="fc-surface-inset fc-mono fc-lyrics-preview"></pre>
+              </div>
+            </div>
+
+            <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+              <h3 class="fc-section-title" style="margin:0;" data-i18n="anUniqueChords">Thế Tay Hợp Âm Trong Bài (nhấp để nghe)</h3>
+              <div id="an-txt-diagrams-grid" class="fc-diagrams-grid"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: MUSIC THEORY (NHẠC LÝ) -->
+      <section id="panel-theory" role="tabpanel" aria-labelledby="tab-btn-theory" class="fc-hidden">
+        <div class="fc-flex-row" style="margin-bottom:14px;">
+          <button id="th-sub-cof" type="button" class="fc-btn is-selected" data-i18n="thSubCof">Vòng Bậc 5 &amp; Bộ Hợp Âm</button>
+          <button id="th-sub-builder" type="button" class="fc-btn" data-i18n="thSubBuilder">Ghép Hợp Âm &amp; Quãng</button>
+          <button id="th-sub-capo" type="button" class="fc-btn" data-i18n="thSubCapo">Vòng Hòa Âm &amp; Bảng Capo</button>
+          <button id="th-sub-guides" type="button" class="fc-btn" data-i18n="thSubGuides">Cẩm Nang Nhạc Lý Guitar</button>
+        </div>
+
+        <!-- Theory Sub-view 1: Circle of Fifths & Diatonic Chords -->
+        <div id="theory-cof-view" class="fc-grid-theory-cof">
+          <div class="fc-card" style="display:flex; flex-direction:column; gap:12px; align-items:center;">
+            <div class="fc-flex-between" style="width:100%;">
+              <h2 class="fc-section-title" style="margin:0;" data-i18n="thCofTitle">Vòng Bậc 5 Tương Tác (Circle of Fifths)</h2>
+            </div>
+            <div class="fc-flex-row" style="width:100%;">
+              <select id="th-root-select" class="fc-select" style="flex:1;" aria-label="Theory key root"></select>
+              <button id="th-mode-major" type="button" class="fc-btn fc-btn-sm is-selected">Major / Trưởng</button>
+              <button id="th-mode-minor" type="button" class="fc-btn fc-btn-sm">Minor / Thứ</button>
+            </div>
+            <div id="th-cof-svg-host" style="width:100%; display:flex; justify-content:center;"></div>
+            <p class="fc-muted" style="margin:0; text-align:center;" data-i18n="thCofHint">Vòng ngoài: Giọng Trưởng • Vòng trong: Giọng Thứ Song Song.</p>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:16px;">
+            <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+              <div class="fc-flex-between">
+                <h2 id="th-key-title" style="margin:0; font-size:22px; font-weight:800; color:var(--primary);">C (Đô Trưởng)</h2>
+                <div class="fc-flex-row">
+                  <button id="th-jam-key-btn" type="button" class="fc-btn fc-btn-sm fc-btn-primary" data-i18n="anSendJam">Chuyển Sang Đệm Hát</button>
+                  <button id="th-fb-key-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anSendFretboard">Mở Âm Giai Trên Cần Đàn</button>
+                </div>
+              </div>
+
+              <div class="fc-grid-3">
+                <div class="fc-surface-inset">
+                  <span class="fc-label" data-i18n="thKeySig">Hóa Biểu</span>
+                  <strong id="th-key-sig" style="font-size:15px;">0</strong>
+                </div>
+                <div class="fc-surface-inset">
+                  <span class="fc-label" data-i18n="thRelKey">Giọng Song Song</span>
+                  <strong id="th-key-rel" style="font-size:15px;">Am</strong>
+                </div>
+                <div class="fc-surface-inset">
+                  <span class="fc-label" data-i18n="thFormula">Công Thức Cung</span>
+                  <strong id="th-key-formula" class="fc-mono" style="font-size:14px;">1–1–½–1–1–1–½</strong>
+                </div>
+              </div>
+
+              <div>
+                <span class="fc-label" data-i18n="thScaleNotes">7 Nốt Âm Giai</span>
+                <div id="th-key-notes-row" class="fc-flex-row"></div>
+              </div>
+            </div>
+
+            <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+              <h3 class="fc-section-title" style="margin:0;" data-i18n="thDiatonicTitle">Bộ Hợp Âm Trong Giọng (Bấm Để Nghe &amp; Xem Thế Tay)</h3>
+              <div id="th-diatonic-grid" class="fc-diatonic-grid"></div>
+              <p id="th-harmonic-v7-hint" class="fc-muted fc-hidden" style="margin:0;" data-i18n="thHarmonicV7Hint"></p>
+
+              <div class="fc-surface-inset fc-flex-between" style="align-items:center;">
+                <div>
+                  <span class="fc-label" data-i18n="anCurrentChord">Hợp Âm Đang Chọn</span>
+                  <strong id="th-diag-preview-sym" style="font-size:22px; color:var(--primary);">C</strong>
+                  <p id="th-diag-preview-info" class="fc-muted" style="margin:4px 0 0;"></p>
+                </div>
+                <div id="th-diag-preview-host"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Theory Sub-view 2: Chord Builder & Intervals -->
+        <div id="theory-builder-view" class="fc-hidden" style="display:flex; flex-direction:column; gap:16px;">
+          <div class="fc-grid-2">
+            <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+              <h2 class="fc-section-title" style="margin:0;" data-i18n="thBuilderTitle">Xây Dựng Hợp Âm Từ Nốt Gốc &amp; Công Thức Quãng</h2>
+              <div class="fc-grid-2">
+                <label>
+                  <span class="fc-label" data-i18n="thBuilderRoot">Nốt Gốc (Root)</span>
+                  <select id="th-bld-root-select" class="fc-select" style="width:100%;"></select>
+                </label>
+                <label>
+                  <span class="fc-label" data-i18n="thBuilderQuality">Loại Hợp Âm</span>
+                  <select id="th-bld-quality-select" class="fc-select" style="width:100%;"></select>
+                </label>
+              </div>
+              <div class="fc-surface-inset" style="display:flex; flex-direction:column; gap:6px;">
+                <div class="fc-flex-between">
+                  <strong id="th-bld-symbol" style="font-size:28px; color:var(--primary);">C</strong>
+                  <span id="th-bld-formula" class="fc-badge fc-badge-primary fc-mono">1 – 3 – 5</span>
+                </div>
+                <p id="th-bld-notes" class="fc-mono" style="margin:0; font-size:13px;"></p>
+                <p id="th-bld-mood" class="fc-muted" style="margin:0;"></p>
+              </div>
+              <div class="fc-flex-row">
+                <button id="th-bld-strum-btn" type="button" class="fc-btn fc-btn-primary" data-i18n="chordStrumDown">Quạt ↓</button>
+                <button id="th-bld-arp-btn" type="button" class="fc-btn" data-i18n="chordArpeggio">Rải Dây</button>
+              </div>
+            </div>
+
+            <div class="fc-card" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px;">
+              <div id="th-bld-diag-host"></div>
+            </div>
+          </div>
+
+          <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+            <h3 class="fc-section-title" style="margin:0;" data-i18n="thIntervalsTitle">Bảng 13 Quãng Nhạc Lý Cơ Bản Trên Cần Đàn (Bấm Để Nghe)</h3>
+            <div id="th-intervals-grid" class="fc-intervals-grid"></div>
+          </div>
+        </div>
+
+        <!-- Theory Sub-view 3: Progressions & Capo Map -->
+        <div id="theory-capo-view" class="fc-hidden" style="display:flex; flex-direction:column; gap:16px;">
+          <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+            <div class="fc-flex-between">
+              <h2 class="fc-section-title" style="margin:0;" data-i18n="thCapoCalcTitle">Máy Tính Kẹp Capo &amp; Chuyển Thế Tay Dễ</h2>
+              <div class="fc-flex-row">
+                <label class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
+                  <span data-i18n="thCapoCalcKey">Tone Gốc Bài Hát</span>
+                  <select id="th-capo-key-select" class="fc-select"></select>
+                </label>
+                <select id="th-capo-mode-select" class="fc-select" aria-label="Capo mode">
+                  <option value="major">Major / Trưởng</option>
+                  <option value="minor">Minor / Thứ</option>
+                </select>
+              </div>
+            </div>
+            <div id="th-capo-results-grid" class="fc-grid-4"></div>
+          </div>
+
+          <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+            <h3 class="fc-section-title" style="margin:0;" data-i18n="thProgTitle">8 Vòng Hợp Âm Kinh Điển Theo Bậc La Mã</h3>
+            <div id="th-progressions-grid" class="fc-grid-2"></div>
+          </div>
+        </div>
+
+        <!-- Theory Sub-view 4: Guitar Theory Guides -->
+        <div id="theory-guides-view" class="fc-hidden">
+          <div class="fc-card" style="margin-bottom:14px;">
+            <h2 class="fc-section-title" style="margin:0;" data-i18n="thGuidesTitle">Kiến Thức Nhạc Lý Guitar Cốt Lõi (4 Bước Nền Tảng)</h2>
+          </div>
+          <div id="th-guides-grid" class="fc-grid-2"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: CHORDS -->
       <section id="panel-chords" role="tabpanel" aria-labelledby="tab-btn-chords" class="fc-hidden">
         <div class="fc-flex-row" style="margin-bottom:14px;">
-          <button id="chords-sub-library" type="button" class="fc-btn is-selected">Chord Library</button>
-          <button id="chords-sub-switch" type="button" class="fc-btn">Chord Switch Trainer</button>
+          <button id="chords-sub-library" type="button" class="fc-btn is-selected" data-i18n="chordsSubLibrary">Thư Viện Hợp Âm</button>
+          <button id="chords-sub-switch" type="button" class="fc-btn" data-i18n="chordsSubSwitch">Tập Chuyển Hợp Âm</button>
         </div>
 
         <!-- Sub-view: Chord Library -->
         <div id="chords-library-view" class="fc-grid-chords">
           <div class="fc-card" style="display:flex; flex-direction:column; gap:10px;">
-            <label class="fc-label" for="chord-search-input">Search 43 Chords</label>
-            <input id="chord-search-input" type="search" class="fc-input" placeholder="e.g. Am, Fmaj7, Bm, Sus4..." />
+            <label class="fc-label" for="chord-search-input" data-i18n="chordsSearchLabel">Tìm 60+ Hợp Âm</label>
+            <input id="chord-search-input" type="search" class="fc-input" data-i18n-placeholder="chordsSearchPh" placeholder="VD: Am, Fmaj7, Bm, Eb, Sus4..." />
             <div id="chord-category-pills" class="fc-flex-row"></div>
             <div id="chord-selector-grid" class="fc-chord-pill-grid"></div>
           </div>
@@ -150,23 +531,23 @@
             <div class="fc-grid-2" style="align-items:center;">
               <div class="fc-surface-inset" style="text-align:center;">
                 <div id="chord-diagram-host"></div>
-                <p class="fc-muted" style="margin:6px 0 0; font-size:12px;">Click any string line to pluck that single string</p>
+                <p class="fc-muted" style="margin:6px 0 0; font-size:12px;" data-i18n="chordPluckHint">Nhấp vào từng dây trên sơ đồ để nghe âm từng dây</p>
               </div>
 
               <div style="display:flex; flex-direction:column; gap:10px;">
                 <div class="fc-flex-row">
-                  <button id="chord-strum-down-btn" type="button" class="fc-btn fc-btn-primary">Strum ↓</button>
-                  <button id="chord-strum-up-btn" type="button" class="fc-btn">Strum ↑</button>
-                  <button id="chord-arpeggio-btn" type="button" class="fc-btn">Arpeggiate</button>
+                  <button id="chord-strum-down-btn" type="button" class="fc-btn fc-btn-primary" data-i18n="chordStrumDown">Quạt ↓</button>
+                  <button id="chord-strum-up-btn" type="button" class="fc-btn" data-i18n="chordStrumUp">Quạt ↑</button>
+                  <button id="chord-arpeggio-btn" type="button" class="fc-btn" data-i18n="chordArpeggio">Rải Dây</button>
                 </div>
 
                 <div class="fc-surface-inset">
-                  <span class="fc-label">Notes &amp; Intervals</span>
+                  <span class="fc-label" data-i18n="chordTonesLabel">Cấu Tạo Nốt &amp; Quãng</span>
                   <p id="chord-tones-readout" class="fc-mono" style="margin:0; font-size:12px;"></p>
                 </div>
 
                 <div class="fc-surface-inset">
-                  <span class="fc-label">Technique Tip</span>
+                  <span class="fc-label" data-i18n="chordTipLabel">Mẹo Bấm Tay</span>
                   <p id="chord-tip-readout" style="margin:0; font-size:13px;"></p>
                 </div>
               </div>
@@ -178,21 +559,21 @@
         <div id="chords-switch-view" class="fc-hidden" style="display:flex; flex-direction:column; gap:16px;">
           <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
             <div class="fc-flex-between">
-              <h2 class="fc-section-title" style="margin:0;">Chord Pair &amp; Anchor Finder</h2>
+              <h2 class="fc-section-title" style="margin:0;" data-i18n="switchPairTitle">Cặp Hợp Âm &amp; Điểm Neo Ngón Tay</h2>
               <div id="switch-preset-pills" class="fc-flex-row"></div>
             </div>
             <div class="fc-flex-row">
               <label style="flex:1; min-width:160px;">
-                <span class="fc-label">Chord A</span>
+                <span class="fc-label" data-i18n="switchChordA">Hợp Âm A</span>
                 <select id="switch-chord-a" class="fc-select" style="width:100%;"></select>
               </label>
               <label style="flex:1; min-width:160px;">
-                <span class="fc-label">Chord B</span>
+                <span class="fc-label" data-i18n="switchChordB">Hợp Âm B</span>
                 <select id="switch-chord-b" class="fc-select" style="width:100%;"></select>
               </label>
             </div>
             <div class="fc-surface-inset" style="border-color:var(--success);">
-              <span class="fc-label" style="color:var(--success);">Anchor Finger Analysis (highlighted in green)</span>
+              <span class="fc-label" style="color:var(--success);" data-i18n="switchAnchorTitle">Phân Tích Ngón Neo (tô viền xanh lá)</span>
               <p id="switch-anchor-summary" style="margin:0; font-size:13px;"></p>
             </div>
           </div>
@@ -201,7 +582,7 @@
             <div id="switch-card-a" class="fc-card" style="text-align:center;">
               <div class="fc-flex-between" style="margin-bottom:8px;">
                 <strong id="switch-title-a" style="font-size:16px;">C</strong>
-                <button id="switch-play-a-btn" type="button" class="fc-btn fc-btn-sm">Strum A</button>
+                <button id="switch-play-a-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="switchStrumA">Nghe A</button>
               </div>
               <div id="switch-diagram-a"></div>
             </div>
@@ -209,7 +590,7 @@
             <div id="switch-card-b" class="fc-card" style="text-align:center;">
               <div class="fc-flex-between" style="margin-bottom:8px;">
                 <strong id="switch-title-b" style="font-size:16px;">Am</strong>
-                <button id="switch-play-b-btn" type="button" class="fc-btn fc-btn-sm">Strum B</button>
+                <button id="switch-play-b-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="switchStrumB">Nghe B</button>
               </div>
               <div id="switch-diagram-b"></div>
             </div>
@@ -218,29 +599,29 @@
           <div class="fc-grid-2">
             <div class="fc-card" style="display:flex; flex-direction:column; gap:10px;">
               <div class="fc-flex-between">
-                <h3 class="fc-section-title" style="margin:0;">1-Minute Change Drill</h3>
+                <h3 class="fc-section-title" style="margin:0;" data-i18n="switchDrillTitle">Thử Thách Chuyển 1 Phút</h3>
                 <span id="switch-drill-timer" class="fc-mono" style="font-size:20px; font-weight:800; color:var(--primary);">60s</span>
               </div>
               <div class="fc-flex-row" style="gap:12px;">
                 <div class="fc-surface-inset" style="flex:1;">
-                  <span class="fc-label">Count</span>
+                  <span class="fc-label" data-i18n="switchCount">Số lần</span>
                   <strong id="switch-drill-count" class="fc-tabular" style="font-size:22px;">0</strong>
                 </div>
                 <div class="fc-surface-inset" style="flex:1;">
-                  <span class="fc-label">Personal Best</span>
+                  <span class="fc-label" data-i18n="switchBest">Kỷ lục cá nhân</span>
                   <strong id="switch-drill-best" class="fc-tabular" style="font-size:14px;">0 (Building)</strong>
                 </div>
               </div>
               <div class="fc-flex-row">
-                <button id="switch-drill-start-btn" type="button" class="fc-btn fc-btn-primary">Start 60s Drill</button>
-                <button id="switch-drill-tap-btn" type="button" class="fc-btn" style="flex:1;">+1 Change (Space)</button>
-                <button id="switch-drill-reset-btn" type="button" class="fc-btn">Reset</button>
+                <button id="switch-drill-start-btn" type="button" class="fc-btn fc-btn-primary">Bắt Đầu 60s</button>
+                <button id="switch-drill-tap-btn" type="button" class="fc-btn" style="flex:1;" data-i18n="switchDrillTap">+1 Lần Chuyển (Space)</button>
+                <button id="switch-drill-reset-btn" type="button" class="fc-btn" data-i18n="routineReset">Đặt Lại</button>
               </div>
             </div>
 
             <div class="fc-card" style="display:flex; flex-direction:column; gap:10px;">
               <div class="fc-flex-between">
-                <h3 class="fc-section-title" style="margin:0;">Timed Auto-Switch Loop</h3>
+                <h3 class="fc-section-title" style="margin:0;" data-i18n="switchLoopTitle">Tự Động Đổi Hợp Âm Theo Nhịp</h3>
                 <span id="switch-bpm-val" class="fc-mono fc-badge">72 BPM</span>
               </div>
               <div class="fc-flex-row">
@@ -253,24 +634,24 @@
               </div>
               <label class="fc-flex-row" style="font-size:13px; cursor:pointer;">
                 <input id="switch-ramp-chk" type="checkbox" style="accent-color:var(--primary);" />
-                Auto-ramp +5 BPM every 4 bars
+                <span data-i18n="switchRampLabel">Tự tăng +5 BPM sau mỗi 4 ô nhịp</span>
               </label>
               <div class="fc-flex-between">
-                <button id="switch-loop-toggle-btn" type="button" class="fc-btn fc-btn-primary">Start Auto-Switch</button>
-                <span id="switch-loop-status" class="fc-muted">Ready for timed chord switching</span>
+                <button id="switch-loop-toggle-btn" type="button" class="fc-btn fc-btn-primary">Chạy Tự Động</button>
+                <span id="switch-loop-status" class="fc-muted">Sẵn sàng tập chuyển hợp âm</span>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- TAB 3: JAM (PROGRESSIONS & STRUMMING) -->
+      <!-- TAB 5: JAM (PROGRESSIONS & STRUMMING) -->
       <section id="panel-jam" role="tabpanel" aria-labelledby="tab-btn-jam" class="fc-hidden">
         <div class="fc-card" style="margin-bottom:16px; display:flex; flex-direction:column; gap:10px;">
           <div class="fc-flex-between">
             <div class="fc-flex-row" style="flex:1; min-width:220px;">
               <select id="jam-progression-select" class="fc-select" style="flex:1; min-width:200px;" aria-label="Chord progression preset"></select>
-              <button id="jam-play-btn" type="button" class="fc-btn fc-btn-primary">Play Jam</button>
+              <button id="jam-play-btn" type="button" class="fc-btn fc-btn-primary">Chơi Đệm</button>
             </div>
 
             <div class="fc-flex-row">
@@ -278,9 +659,9 @@
                 <input id="jam-bpm-range" type="range" min="40" max="180" value="96" class="fc-range" style="width:110px;" aria-label="Jam tempo BPM" />
                 <span id="jam-bpm-val" class="fc-mono fc-badge">96 BPM</span>
               </label>
-              <button id="jam-loop-btn" type="button" class="fc-btn fc-btn-sm is-selected">Loop</button>
-              <button id="jam-click-btn" type="button" class="fc-btn fc-btn-sm">Click</button>
-              <button id="jam-mobile-opts-btn" type="button" class="fc-btn fc-btn-sm fc-mobile-toggle">Builder</button>
+              <button id="jam-loop-btn" type="button" class="fc-btn fc-btn-sm is-selected" data-i18n="jamLoop">Lặp lại</button>
+              <button id="jam-click-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="jamClick">Phách gõ</button>
+              <button id="jam-mobile-opts-btn" type="button" class="fc-btn fc-btn-sm fc-mobile-toggle" data-i18n="jamBuilder">Tùy chỉnh</button>
             </div>
           </div>
 
@@ -299,8 +680,8 @@
                 </select>
               </label>
               <select id="jam-add-chord-select" class="fc-select" aria-label="Chord to append"></select>
-              <button id="jam-add-chord-btn" type="button" class="fc-btn fc-btn-sm">+ Add Bar</button>
-              <button id="jam-clear-custom-btn" type="button" class="fc-btn fc-btn-sm">Clear</button>
+              <button id="jam-add-chord-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="jamAddBar">+ Thêm ô nhịp</button>
+              <button id="jam-clear-custom-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="jamClear">Xóa</button>
             </div>
             <span id="jam-progression-notes" class="fc-muted"></span>
           </div>
@@ -310,7 +691,7 @@
           <div class="fc-card" style="display:flex; flex-direction:column; gap:14px;">
             <div>
               <div class="fc-flex-between" style="margin-bottom:8px;">
-                <h2 class="fc-section-title" style="margin:0;">Progression Bars</h2>
+                <h2 class="fc-section-title" style="margin:0;" data-i18n="jamBarsTitle">Chuỗi Ô Nhịp Hợp Âm</h2>
                 <div id="jam-beat-dots" class="fc-beat-dots" aria-label="Current beat"></div>
               </div>
               <div id="jam-bar-strip" class="fc-bar-strip"></div>
@@ -318,7 +699,7 @@
 
             <div style="border-top:1px solid var(--card-border); padding-top:12px;">
               <div class="fc-flex-between" style="margin-bottom:8px;">
-                <h3 class="fc-section-title" style="margin:0;">Strumming Pattern</h3>
+                <h3 class="fc-section-title" style="margin:0;" data-i18n="jamPatternTitle">Điệu Quạt Chả / Rải</h3>
                 <select id="jam-pattern-select" class="fc-select" aria-label="Strumming pattern"></select>
               </div>
               <div class="fc-scroll-x">
@@ -330,12 +711,12 @@
 
           <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
             <div class="fc-surface-inset" style="text-align:center;">
-              <span class="fc-label">Now Playing</span>
+              <span class="fc-label" data-i18n="jamNowPlaying">Đang Chơi</span>
               <div id="jam-current-symbol" style="font-size:28px; font-weight:800; margin-bottom:6px;">G</div>
               <div id="jam-current-diagram"></div>
             </div>
             <div class="fc-surface-inset" style="text-align:center;">
-              <span class="fc-label">Up Next</span>
+              <span class="fc-label" data-i18n="jamUpNext">Sắp Tới</span>
               <div id="jam-next-symbol" style="font-size:18px; font-weight:700; margin-bottom:4px; color:var(--muted-foreground);">D</div>
               <div id="jam-next-diagram"></div>
             </div>
@@ -343,7 +724,7 @@
         </div>
       </section>
 
-      <!-- TAB 4: FRETBOARD & SCALES -->
+      <!-- TAB 6: FRETBOARD & SCALES -->
       <section id="panel-fretboard" role="tabpanel" aria-labelledby="tab-btn-fretboard" class="fc-hidden">
         <div class="fc-card" style="margin-bottom:16px; display:flex; flex-direction:column; gap:10px;">
           <div class="fc-flex-between">
@@ -361,16 +742,16 @@
             </div>
 
             <div class="fc-flex-row">
-              <button id="fb-play-scale-btn" type="button" class="fc-btn fc-btn-primary">Play Scale ↑↓</button>
-              <button id="fb-mobile-opts-btn" type="button" class="fc-btn fc-btn-sm fc-mobile-toggle">Options</button>
+              <button id="fb-play-scale-btn" type="button" class="fc-btn fc-btn-primary">Chạy Âm Giai ↑↓</button>
+              <button id="fb-mobile-opts-btn" type="button" class="fc-btn fc-btn-sm fc-mobile-toggle" data-i18n="fbOptions">Tùy chọn</button>
             </div>
           </div>
 
           <div id="fb-secondary-controls" class="fc-flex-between fc-secondary-controls is-collapsed-mobile" style="padding-top:8px; border-top:1px solid var(--card-border);">
             <div class="fc-flex-row">
-              <button id="fb-lbl-notes" type="button" class="fc-btn fc-btn-sm is-selected">Notes</button>
-              <button id="fb-lbl-intervals" type="button" class="fc-btn fc-btn-sm">Intervals</button>
-              <button id="fb-lbl-degrees" type="button" class="fc-btn fc-btn-sm">Degrees</button>
+              <button id="fb-lbl-notes" type="button" class="fc-btn fc-btn-sm is-selected" data-i18n="fbLblNotes">Tên Nốt</button>
+              <button id="fb-lbl-intervals" type="button" class="fc-btn fc-btn-sm" data-i18n="fbLblIntervals">Quãng</button>
+              <button id="fb-lbl-degrees" type="button" class="fc-btn fc-btn-sm" data-i18n="fbLblDegrees">Bậc</button>
               <select id="fb-overlay-select" class="fc-select" aria-label="Chord tone overlay"></select>
               <label class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
                 Capo
@@ -387,7 +768,7 @@
             </div>
 
             <label class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
-              Speed
+              <span data-i18n="fbSpeed">Tốc độ</span>
               <input id="fb-bpm-range" type="range" min="50" max="160" value="92" class="fc-range" style="width:100px;" aria-label="Scale playback BPM" />
               <span id="fb-bpm-val" class="fc-mono fc-badge">92 BPM</span>
             </label>
@@ -408,27 +789,27 @@
 
           <div class="fc-flex-between">
             <div class="fc-flex-row">
-              <span class="fc-badge">Clicked Note: <strong id="fb-active-note">—</strong></span>
+              <span class="fc-badge"><span data-i18n="fbClickedNote">Nốt đang bấm</span>: <strong id="fb-active-note">—</strong></span>
               <span id="fb-active-freq" class="fc-badge fc-mono">0.0 Hz</span>
-              <span id="fb-active-pos" class="fc-badge">Click any fret to hear pitch</span>
+              <span id="fb-active-pos" class="fc-badge" data-i18n="fbClickPrompt">Nhấp phím đàn để nghe cao độ</span>
               <span id="fb-active-degree" class="fc-badge">—</span>
             </div>
             <div class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
-              <span>Legend:</span>
-              <span class="fc-badge fc-badge-primary">Root</span>
-              <span class="fc-badge" style="border-color:var(--chart-2);">Chord Tone</span>
-              <span class="fc-badge">Scale Note</span>
+              <span data-i18n="fbLegend">Chú thích:</span>
+              <span class="fc-badge fc-badge-primary" data-i18n="fbLegendRoot">Chủ âm (Root)</span>
+              <span class="fc-badge" style="border-color:var(--chart-2);" data-i18n="fbLegendChordTone">Nốt hợp âm</span>
+              <span class="fc-badge" data-i18n="fbLegendScale">Nốt trong âm giai</span>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- TAB 5: TUNER & TEMPO -->
+      <!-- TAB 7: TUNER & TEMPO -->
       <section id="panel-tuner" role="tabpanel" aria-labelledby="tab-btn-tuner" class="fc-hidden">
         <div class="fc-grid-2">
           <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
             <div class="fc-flex-between">
-              <h2 class="fc-section-title" style="margin:0;">Chromatic Guitar Tuner</h2>
+              <h2 class="fc-section-title" style="margin:0;" data-i18n="tunerTitle">Máy Lên Dây Guitar (Chromatic)</h2>
               <select id="tuner-tuning-select" class="fc-select" aria-label="Guitar tuning preset"></select>
             </div>
             <p id="tuner-tuning-desc" class="fc-muted" style="margin:0;"></p>
@@ -443,20 +824,20 @@
             </div>
 
             <div class="fc-flex-between">
-              <button id="tuner-mic-btn" type="button" class="fc-btn fc-btn-primary">Start Microphone Tuner</button>
-              <button id="tuner-repeat-btn" type="button" class="fc-btn">Repeat Reference Tone</button>
+              <button id="tuner-mic-btn" type="button" class="fc-btn fc-btn-primary">Bật Micro Lên Dây</button>
+              <button id="tuner-repeat-btn" type="button" class="fc-btn" data-i18n="tunerRepeatRef">Lặp Lại Dây Mẫu</button>
             </div>
             <p id="tuner-status-banner" class="fc-muted" style="margin:0; font-size:12px;"></p>
 
             <div>
-              <span class="fc-label">Reference Strings (click or press keys 6–1)</span>
+              <span class="fc-label" data-i18n="tunerRefLabel">Dây Chuẩn Tham Chiếu (nhấp hoặc bấm phím 6–1)</span>
               <div id="tuner-peg-row" class="fc-peg-row"></div>
             </div>
           </div>
 
           <div class="fc-card" style="display:flex; flex-direction:column; gap:14px;">
             <div class="fc-flex-between">
-              <h2 class="fc-section-title" style="margin:0;">Practice Metronome</h2>
+              <h2 class="fc-section-title" style="margin:0;" data-i18n="metroTitle">Máy Đếm Nhịp (Metronome)</h2>
               <div id="metro-beat-leds" class="fc-beat-dots" aria-label="Metronome beat indicators"></div>
             </div>
 
@@ -471,7 +852,7 @@
               <div class="fc-flex-row" style="justify-content:center;">
                 <button id="metro-minus5-btn" type="button" class="fc-btn fc-btn-sm">-5</button>
                 <button id="metro-minus1-btn" type="button" class="fc-btn fc-btn-sm">-1</button>
-                <button id="metro-tap-btn" type="button" class="fc-btn">Tap Tempo</button>
+                <button id="metro-tap-btn" type="button" class="fc-btn" data-i18n="metroTap">Gõ Nhịp (Tap)</button>
                 <button id="metro-plus1-btn" type="button" class="fc-btn fc-btn-sm">+1</button>
                 <button id="metro-plus5-btn" type="button" class="fc-btn fc-btn-sm">+5</button>
               </div>
@@ -479,7 +860,7 @@
 
             <div class="fc-grid-2">
               <label>
-                <span class="fc-label">Time Signature</span>
+                <span class="fc-label" data-i18n="metroTimeSig">Số Chỉ Nhịp</span>
                 <select id="metro-timesig-select" class="fc-select" style="width:100%;">
                   <option value="4/4">4/4 Common</option>
                   <option value="3/4">3/4 Waltz</option>
@@ -489,7 +870,7 @@
               </label>
 
               <label>
-                <span class="fc-label">Subdivision</span>
+                <span class="fc-label" data-i18n="metroSubdiv">Chia Nhịp</span>
                 <select id="metro-subdiv-select" class="fc-select" style="width:100%;">
                   <option value="1">Quarter Notes</option>
                   <option value="2">Eighth Notes</option>
@@ -499,23 +880,24 @@
               </label>
             </div>
 
-            <button id="metro-toggle-btn" type="button" class="fc-btn fc-btn-primary" style="min-height:44px; font-size:15px;">Start Metronome</button>
+            <button id="metro-toggle-btn" type="button" class="fc-btn fc-btn-primary" style="min-height:44px; font-size:15px;">Bắt Đầu Đếm Nhịp</button>
           </div>
         </div>
       </section>
 
-      <!-- TAB 6: DRILLS -->
+      <!-- TAB 8: DRILLS -->
       <section id="panel-drills" role="tabpanel" aria-labelledby="tab-btn-drills" class="fc-hidden">
         <div class="fc-flex-row" style="margin-bottom:14px;">
-          <button id="drills-sub-fretboard" type="button" class="fc-btn is-selected">Fretboard Note Quiz</button>
-          <button id="drills-sub-ear" type="button" class="fc-btn">Guitar Ear Trainer</button>
+          <button id="drills-sub-fretboard" type="button" class="fc-btn is-selected" data-i18n="drillsSubFretboard">Đoán Nốt Cần Đàn</button>
+          <button id="drills-sub-ear" type="button" class="fc-btn" data-i18n="drillsSubEar">Luyện Tai Cảm Âm</button>
+          <button id="drills-sub-theory" type="button" class="fc-btn" data-i18n="drillsSubTheory">Đoán Tone &amp; Nhạc Lý</button>
         </div>
 
         <!-- Sub-view: Fretboard Quiz -->
         <div id="drills-fretboard-view" class="fc-card" style="display:flex; flex-direction:column; gap:14px;">
           <div class="fc-flex-between">
             <label class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
-              Scope
+              <span data-i18n="quizScope">Phạm vi</span>
               <select id="quiz-scope-select" class="fc-select">
                 <option value="open_5">Open to Fret 5</option>
                 <option value="ea_roots">E &amp; A Barre Roots (0–12)</option>
@@ -524,9 +906,9 @@
             </label>
 
             <div class="fc-flex-row">
-              <span class="fc-badge">Streak: <strong id="quiz-streak">0</strong></span>
-              <span class="fc-badge">Best: <strong id="quiz-best">0</strong></span>
-              <span class="fc-badge">Accuracy: <strong id="quiz-accuracy">0% (0/0)</strong></span>
+              <span class="fc-badge"><span data-i18n="quizStreak">Chuỗi đúng</span>: <strong id="quiz-streak">0</strong></span>
+              <span class="fc-badge"><span data-i18n="quizBest">Kỷ lục</span>: <strong id="quiz-best">0</strong></span>
+              <span class="fc-badge"><span data-i18n="quizAcc">Độ chính xác</span>: <strong id="quiz-accuracy">0% (0/0)</strong></span>
             </div>
           </div>
 
@@ -537,15 +919,15 @@
           <div class="fc-flex-between">
             <span id="quiz-feedback" class="fc-badge">Identify the highlighted note on the fretboard.</span>
             <div class="fc-flex-row">
-              <button id="quiz-replay-btn" type="button" class="fc-btn fc-btn-sm">Replay Tone</button>
-              <button id="quiz-next-btn" type="button" class="fc-btn fc-btn-sm fc-btn-primary">Next Note →</button>
+              <button id="quiz-replay-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="quizReplay">Nghe Lại Nốt</button>
+              <button id="quiz-next-btn" type="button" class="fc-btn fc-btn-sm fc-btn-primary" data-i18n="quizNext">Nốt Tiếp →</button>
             </div>
           </div>
 
           <div id="quiz-note-pad" class="fc-note-pad"></div>
 
           <div>
-            <span class="fc-label">Per-String Accuracy</span>
+            <span class="fc-label" data-i18n="quizPerString">Độ chính xác theo từng dây</span>
             <div id="quiz-string-stats" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:8px;"></div>
           </div>
         </div>
@@ -565,15 +947,15 @@
             </div>
 
             <div class="fc-flex-row">
-              <span class="fc-badge">Streak: <strong id="ear-streak">0</strong></span>
-              <span class="fc-badge">Accuracy: <strong id="ear-accuracy">0% (0/0)</strong></span>
+              <span class="fc-badge"><span data-i18n="quizStreak">Chuỗi đúng</span>: <strong id="ear-streak">0</strong></span>
+              <span class="fc-badge"><span data-i18n="quizAcc">Độ chính xác</span>: <strong id="ear-accuracy">0% (0/0)</strong></span>
             </div>
           </div>
 
           <div class="fc-flex-row">
-            <button id="ear-play-primary-btn" type="button" class="fc-btn fc-btn-primary">Play Strum</button>
-            <button id="ear-play-secondary-btn" type="button" class="fc-btn">Play Arpeggio</button>
-            <button id="ear-next-btn" type="button" class="fc-btn">New Question →</button>
+            <button id="ear-play-primary-btn" type="button" class="fc-btn fc-btn-primary">Nghe Quạt Hợp Âm</button>
+            <button id="ear-play-secondary-btn" type="button" class="fc-btn">Nghe Rải Từng Nốt</button>
+            <button id="ear-next-btn" type="button" class="fc-btn" data-i18n="earNext">Câu Tiếp →</button>
           </div>
 
           <div>
@@ -582,13 +964,51 @@
 
           <div id="ear-options-pad" class="fc-ear-pad"></div>
         </div>
+
+        <!-- Sub-view: Key & Music Theory Quiz -->
+        <div id="drills-theory-view" class="fc-card fc-hidden" style="display:flex; flex-direction:column; gap:14px;">
+          <div class="fc-flex-between">
+            <div>
+              <h2 class="fc-section-title" style="margin:0;" data-i18n="tqTitle">Thử Thách Nghe &amp; Nhận Diện Tone / Bậc Hợp Âm</h2>
+              <p class="fc-muted" style="margin:4px 0 0;" data-i18n="tqDesc">Nghe vòng 4 hợp âm hoặc quan sát chuỗi hợp âm để xác định Tone chính hoặc bậc La Mã.</p>
+            </div>
+            <div class="fc-flex-row">
+              <span class="fc-badge"><span data-i18n="quizStreak">Chuỗi đúng</span>: <strong id="tq-streak">0</strong></span>
+              <span class="fc-badge"><span data-i18n="quizAcc">Độ chính xác</span>: <strong id="tq-accuracy">0% (0/0)</strong></span>
+            </div>
+          </div>
+
+          <div class="fc-flex-between">
+            <div class="fc-flex-row">
+              <select id="tq-mode-select" class="fc-select" aria-label="Theory quiz mode">
+                <option value="key" data-i18n="tqModeKey">Nghe Vòng Hợp Âm → Đoán Tone</option>
+                <option value="roman" data-i18n="tqModeRoman">Xem Hợp Âm &amp; Tone → Đoán Bậc La Mã</option>
+              </select>
+              <button id="tq-play-btn" type="button" class="fc-btn fc-btn-primary" data-i18n="tqPlayBtn">Nghe Vòng Hợp Âm</button>
+              <button id="tq-next-btn" type="button" class="fc-btn" data-i18n="tqNextBtn">Câu Hỏi Mới →</button>
+            </div>
+          </div>
+
+          <div class="fc-surface-inset" style="display:flex; flex-direction:column; gap:8px;">
+            <strong id="tq-prompt" style="font-size:15px;">—</strong>
+            <div id="tq-visual-strip" class="fc-flex-row"></div>
+          </div>
+
+          <div>
+            <span id="tq-feedback" class="fc-badge">—</span>
+          </div>
+
+          <div id="tq-options-pad" class="fc-ear-pad"></div>
+        </div>
       </section>
     </main>
   </div>
 
   <script src="js/music-data.js"></script>
+  <script src="js/i18n.js"></script>
   <script src="js/audio-engine.js"></script>
   <script src="js/tuner-engine.js"></script>
+  <script src="js/song-analyzer.js"></script>
   <script src="js/svg-renderers.js"></script>
   <script src="js/app.js"></script>
 </body>

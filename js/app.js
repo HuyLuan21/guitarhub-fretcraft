@@ -5,9 +5,18 @@
   const AudioMod = window.FretCraftAudio;
   const TunerMod = window.FretCraftTuner;
   const SVG = window.FretCraftSVG;
+  const I18n = window.FretCraftI18n;
+  const Analyzer = window.FretCraftAnalyzer;
 
   if (!Data || !AudioMod || !TunerMod || !SVG) {
     return;
+  }
+
+  function t(key, vars) {
+    if (I18n && typeof I18n.t === 'function') {
+      return I18n.t(state.lang, key, vars);
+    }
+    return key;
   }
 
   const STORAGE_KEY = 'fretcraft_studio_state_v1';
@@ -46,6 +55,7 @@
   }
 
   const state = {
+    lang: saved.lang === 'en' ? 'en' : 'vi',
     activeTab: 'learn',
     activeClockMode: null, // 'jam' | 'metro' | 'switch_loop' | 'scale' | null
     toneMode: saved.toneMode || 'acoustic',
@@ -66,6 +76,37 @@
     routineCheckedBlocks: new Set(),
     practiceSecondsToday,
     streakDays,
+
+    // Song Analyzer (Dò Tone & Hợp Âm)
+    analyzerSubMode: 'audio', // 'audio' | 'mic' | 'text'
+    analyzerAudioRes: null,
+    analyzerAudioBuffer: null,
+    analyzerFileName: '',
+    analyzerStatusText: '',
+    analyzerIsPlaying: false,
+    analyzerOffsetSec: 0,
+    analyzerPlayStartCtxSec: 0,
+    analyzerSourceNode: null,
+    analyzerRafId: null,
+    analyzerCapo: 0,
+    analyzerActiveDemoId: '',
+    analyzerMicActive: false,
+    analyzerMicStatus: 'Microphone idle.',
+    analyzerMicData: null,
+    analyzerTextInput: '[Am]Ngày hôm qua [F]em bước đi\n[C]Để lại đây [G]những nỗi sầu\n[Dm]Giờ còn đâu [E7]giấc mơ [Am]đầu',
+    analyzerTextTranspose: 0,
+    analyzerTextRes: null,
+
+    // Music Theory (Nhạc Lý)
+    theorySubMode: 'cof', // 'cof' | 'builder' | 'capo' | 'guides'
+    theoryRoot: 0,
+    theoryMode: 'major',
+    theorySelectedChordIdx: 0,
+    theoryBuilderRoot: 0,
+    theoryBuilderQuality: '',
+    theorySelectedInterval: -1,
+    theoryCapoRoot: 3, // Eb example
+    theoryCapoMode: 'major',
 
     // Chords
     chordsSubMode: 'library', // 'library' | 'switch'
@@ -133,7 +174,7 @@
     tapTimes: [],
 
     // Drills
-    drillsSubMode: 'fretboard', // 'fretboard' | 'ear'
+    drillsSubMode: 'fretboard', // 'fretboard' | 'ear' | 'theory'
     quizScope: 'open_5',
     quizTarget: null, // { stringIdx, fret, pc, noteName, midi }
     quizAnswered: false,
@@ -156,7 +197,14 @@
     earAnswered: false,
     earStreak: 0,
     earCorrect: 0,
-    earTotal: 0
+    earTotal: 0,
+
+    tqMode: 'key', // 'key' | 'roman'
+    tqTarget: null,
+    tqAnswered: false,
+    tqStreak: 0,
+    tqCorrect: 0,
+    tqTotal: 0
   };
 
   function persistState() {
@@ -164,6 +212,7 @@
       window.localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
+          lang: state.lang,
           toneMode: state.toneMode,
           tuningId: state.tuningId,
           leftHanded: state.leftHanded,
@@ -204,6 +253,10 @@
       renderFretboardSVGHost();
       updateScalePlayBtn();
     }
+
+    if (state.analyzerIsPlaying && typeof pauseAnalyzerPlayback === 'function') {
+      pauseAnalyzerPlayback();
+    }
   }
 
   function recordPracticeActivity(sec) {
@@ -217,13 +270,23 @@
 
   // ==================== HEADER & GLOBAL CONTROLS ====================
   function syncHeaderUI() {
+    if (I18n && typeof I18n.applyDataI18n === 'function') {
+      I18n.applyDataI18n(state.lang);
+    }
+
+    const langBtn = $('global-lang-btn');
+    if (langBtn) {
+      langBtn.textContent = state.lang === 'vi' ? 'VI / EN' : 'EN / VI';
+      langBtn.classList.toggle('is-selected', state.lang === 'vi');
+    }
+
     const toneSel = $('global-tone-select');
     if (toneSel) toneSel.value = state.toneMode;
 
     const tuningBtn = $('global-tuning-btn');
     if (tuningBtn) {
       const tuning = Data.TUNINGS[state.tuningId];
-      tuningBtn.textContent = `Tuning: ${tuning.shortName}`;
+      tuningBtn.textContent = `${t('btnTuningPrefix')}: ${tuning.shortName}`;
     }
 
     const leftBtn = $('global-lefthanded-btn');
@@ -234,12 +297,17 @@
 
     const muteBtn = $('global-mute-btn');
     if (muteBtn) {
-      muteBtn.textContent = state.muted ? 'Muted' : 'Sound On';
+      muteBtn.textContent = state.muted ? t('btnMuted') : t('btnSoundOn');
       muteBtn.classList.toggle('fc-badge-error', state.muted);
     }
 
     const volRange = $('global-volume-range');
     if (volRange) volRange.value = String(Math.round(state.volume * 100));
+
+    const themeBtn = $('standalone-theme-btn');
+    if (themeBtn) {
+      themeBtn.textContent = state.theme === 'light' ? t('btnDarkMode') : t('btnLightMode');
+    }
 
     audio.setToneMode(state.toneMode);
     audio.setVolume(state.volume);
@@ -247,26 +315,29 @@
   }
 
   function switchTab(tabId) {
-    const valid = ['learn', 'chords', 'jam', 'fretboard', 'tuner', 'drills'];
+    const valid = ['learn', 'analyzer', 'theory', 'chords', 'jam', 'fretboard', 'tuner', 'drills'];
     if (!valid.includes(tabId)) return;
 
-    if (state.activeClockMode && tabId !== state.activeTab) {
+    if ((state.activeClockMode || state.analyzerIsPlaying) && tabId !== state.activeTab) {
       stopAllClocks();
     }
     if (state.tunerRepeatActive && tabId !== 'tuner') {
       stopTunerRepeat();
     }
+    if (state.analyzerMicActive && tabId !== 'analyzer' && typeof songListener !== 'undefined') {
+      songListener.stop();
+    }
 
     state.activeTab = tabId;
-    valid.forEach((t) => {
-      const btn = $(`tab-btn-${t}`);
-      const panel = $(`panel-${t}`);
+    valid.forEach((id) => {
+      const btn = $(`tab-btn-${id}`);
+      const panel = $(`panel-${id}`);
       if (btn) {
-        btn.classList.toggle('is-active', t === tabId);
-        btn.setAttribute('aria-selected', t === tabId ? 'true' : 'false');
+        btn.classList.toggle('is-active', id === tabId);
+        btn.setAttribute('aria-selected', id === tabId ? 'true' : 'false');
       }
       if (panel) {
-        panel.classList.toggle('fc-hidden', t !== tabId);
+        panel.classList.toggle('fc-hidden', id !== tabId);
       }
     });
 
@@ -275,6 +346,8 @@
 
   function renderActiveTab() {
     if (state.activeTab === 'learn') renderLearnTab();
+    else if (state.activeTab === 'analyzer') renderAnalyzerTab();
+    else if (state.activeTab === 'theory') renderTheoryTab();
     else if (state.activeTab === 'chords') renderChordsTab();
     else if (state.activeTab === 'jam') renderJamTab();
     else if (state.activeTab === 'fretboard') renderFretboardTab();
@@ -286,6 +359,20 @@
     if (!action || !action.tab) return;
     const p = action.params || {};
     stopAllClocks();
+
+    if (action.tab === 'analyzer') {
+      state.analyzerSubMode = p.subMode || 'audio';
+      switchTab('analyzer');
+      return;
+    }
+
+    if (action.tab === 'theory') {
+      state.theorySubMode = p.subMode || 'cof';
+      if (p.root !== undefined) state.theoryRoot = Number(p.root);
+      if (p.mode) state.theoryMode = p.mode;
+      switchTab('theory');
+      return;
+    }
 
     if (action.tab === 'tuner') {
       if (p.tuning && Data.TUNINGS[p.tuning]) {
@@ -332,11 +419,12 @@
     }
 
     if (action.tab === 'drills') {
-      state.drillsSubMode = p.subMode === 'ear' ? 'ear' : 'fretboard';
+      state.drillsSubMode = p.subMode === 'ear' ? 'ear' : p.subMode === 'theory' ? 'theory' : 'fretboard';
       if (p.scope) state.quizScope = p.scope;
       if (p.earMode) state.earMode = p.earMode;
       if (state.drillsSubMode === 'fretboard') nextFretboardQuizQuestion(false);
-      else nextEarQuestion(false);
+      else if (state.drillsSubMode === 'ear') nextEarQuestion(false);
+      else nextTheoryQuizQuestion(false);
       switchTab('drills');
     }
   }
@@ -418,7 +506,7 @@
 
     const startBtn = $('routine-start-btn');
     if (startBtn) {
-      startBtn.textContent = state.routineRunning ? 'Pause Timer' : 'Start Block';
+      startBtn.textContent = state.routineRunning ? t('routinePause') : t('routineStart');
       startBtn.classList.toggle('fc-btn-primary', !state.routineRunning);
     }
 
@@ -464,7 +552,7 @@
       const openBtn = document.createElement('button');
       openBtn.type = 'button';
       openBtn.className = 'fc-btn fc-btn-sm';
-      openBtn.textContent = 'Open Studio';
+      openBtn.textContent = t('routineOpenStudio');
       openBtn.addEventListener('click', () => {
         state.routineBlockIdx = idx;
         state.routineSecondsLeft = blk.minutes * 60;
@@ -486,7 +574,7 @@
     const streakEl = $('learn-stat-streak');
     if (streakEl) streakEl.textContent = `${state.streakDays} day${state.streakDays === 1 ? '' : 's'}`;
     const compEl = $('learn-stat-completed');
-    if (compEl) compEl.textContent = `${doneCount} / ${totalLessons} lessons`;
+    if (compEl) compEl.textContent = `${doneCount} / ${totalLessons} ${t('lessonsDoneSuffix')}`;
 
     const barEl = $('learn-progress-fill');
     if (barEl) {
@@ -547,7 +635,7 @@
       h3.textContent = lesson.title;
       const badge = document.createElement('span');
       badge.className = `fc-badge${isDone ? ' fc-badge-success' : ''}`;
-      badge.textContent = isDone ? 'Completed' : lesson.duration;
+      badge.textContent = isDone ? t('lessonCompleted') : lesson.duration;
       hdr.appendChild(h3);
       hdr.appendChild(badge);
 
@@ -585,7 +673,7 @@
       doneBtn.type = 'button';
       doneBtn.id = `lesson-complete-${lesson.id}`;
       doneBtn.className = `fc-btn fc-btn-sm${isDone ? ' fc-btn-success' : ''}`;
-      doneBtn.textContent = isDone ? 'Completed ✓' : 'Mark Complete';
+      doneBtn.textContent = isDone ? t('lessonDoneBadge') : t('lessonMarkDone');
       doneBtn.addEventListener('click', () => {
         if (state.completedLessons.has(lesson.id)) {
           state.completedLessons.delete(lesson.id);
@@ -649,12 +737,13 @@
   function renderChordLibrary() {
     const catHost = $('chord-category-pills');
     const cats = [
-      { id: 'all', label: 'All' },
-      { id: 'open', label: 'Open' },
-      { id: 'barre', label: 'Barre' },
-      { id: 'seventh', label: '7th' },
-      { id: 'sus_add', label: 'Sus/Add' },
-      { id: 'power', label: 'Power' }
+      { id: 'all', label: t('catAll') },
+      { id: 'open', label: t('catOpen') },
+      { id: 'barre', label: t('catBarre') },
+      { id: 'seventh', label: t('catSeventh') },
+      { id: 'sus_add', label: t('catSusAdd') },
+      { id: 'dim', label: t('catDim') },
+      { id: 'power', label: t('catPower') }
     ];
     if (catHost) {
       catHost.innerHTML = '';
@@ -904,7 +993,7 @@
       bestEl.textContent = `${best} (${tier})`;
     }
     const startBtn = $('switch-drill-start-btn');
-    if (startBtn) startBtn.textContent = state.drillRunning ? 'Pause 60s' : 'Start 60s Drill';
+    if (startBtn) startBtn.textContent = state.drillRunning ? t('switchDrillPause') : t('switchDrillStart');
   }
 
   function toggleSwitchDrill() {
@@ -989,13 +1078,13 @@
 
     const isRunning = state.activeClockMode === 'switch_loop';
     if (loopBtn) {
-      loopBtn.textContent = isRunning ? 'Stop Auto-Switch' : 'Start Auto-Switch';
+      loopBtn.textContent = isRunning ? t('switchLoopStop') : t('switchLoopStart');
       loopBtn.classList.toggle('fc-btn-primary', !isRunning);
     }
     if (statusEl) {
       statusEl.textContent = isRunning
         ? `Playing ${state.switchActiveSide === 'A' ? state.switchChordA : state.switchChordB} (Beat ${state.switchBeatInChord + 1}/${state.switchBeatsPerChord})`
-        : 'Ready for timed chord switching';
+        : t('switchReady');
     }
     if (cardA) cardA.style.borderColor = isRunning && state.switchActiveSide === 'A' ? 'var(--primary)' : '';
     if (cardB) cardB.style.borderColor = isRunning && state.switchActiveSide === 'B' ? 'var(--primary)' : '';
@@ -1260,7 +1349,7 @@
     const playBtn = $('jam-play-btn');
     const isPlaying = state.activeClockMode === 'jam';
     if (playBtn) {
-      playBtn.textContent = isPlaying ? 'Pause Jam' : 'Play Jam';
+      playBtn.textContent = isPlaying ? t('jamPause') : t('jamPlay');
       playBtn.classList.toggle('fc-btn-primary', !isPlaying);
     }
   }
@@ -1486,7 +1575,7 @@
     const btn = $('fb-play-scale-btn');
     if (!btn) return;
     const playing = state.activeClockMode === 'scale';
-    btn.textContent = playing ? 'Stop Scale' : 'Play Scale ↑↓';
+    btn.textContent = playing ? t('fbStopScale') : t('fbPlayScale');
     btn.classList.toggle('fc-btn-primary', !playing);
   }
 
@@ -1620,7 +1709,7 @@
 
     const micBtn = $('tuner-mic-btn');
     if (micBtn) {
-      micBtn.textContent = state.tunerMicActive ? 'Stop Microphone' : 'Start Microphone Tuner';
+      micBtn.textContent = state.tunerMicActive ? t('tunerMicStop') : t('tunerMicStart');
       micBtn.classList.toggle('fc-btn-primary', !state.tunerMicActive);
     }
   }
@@ -1698,7 +1787,7 @@
     const toggleBtn = $('metro-toggle-btn');
     const running = state.activeClockMode === 'metro';
     if (toggleBtn) {
-      toggleBtn.textContent = running ? 'Stop Metronome' : 'Start Metronome';
+      toggleBtn.textContent = running ? t('metroStop') : t('metroStart');
       toggleBtn.classList.toggle('fc-btn-primary', !running);
     }
 
@@ -1981,19 +2070,219 @@
     }
   }
 
+  // ---- Key & Music Theory Quiz ----
+  function nextTheoryQuizQuestion(autoPlay) {
+    const mode = state.tqMode || 'key';
+    state.tqAnswered = false;
+
+    if (mode === 'key') {
+      const bank = [
+        { chords: ['G', 'D', 'Em', 'C'], rootPc: 7, keyMode: 'major' },
+        { chords: ['C', 'G', 'Am', 'F'], rootPc: 0, keyMode: 'major' },
+        { chords: ['D', 'A', 'Bm', 'G'], rootPc: 2, keyMode: 'major' },
+        { chords: ['A', 'E', 'F#m', 'D'], rootPc: 9, keyMode: 'major' },
+        { chords: ['F', 'C', 'Dm', 'Bb'], rootPc: 5, keyMode: 'major' },
+        { chords: ['Am', 'F', 'C', 'G'], rootPc: 9, keyMode: 'minor' },
+        { chords: ['Em', 'C', 'G', 'D'], rootPc: 4, keyMode: 'minor' },
+        { chords: ['Am', 'Dm', 'E7', 'Am'], rootPc: 9, keyMode: 'minor' },
+        { chords: ['Dm', 'Gm', 'A7', 'Dm'], rootPc: 2, keyMode: 'minor' },
+        { chords: ['Bm', 'G', 'D', 'A'], rootPc: 11, keyMode: 'minor' }
+      ];
+      const item = bank[Math.floor(Math.random() * bank.length)];
+      const relPc = item.keyMode === 'major' ? (item.rootPc + 9) % 12 : (item.rootPc + 3) % 12;
+      const relMode = item.keyMode === 'major' ? 'minor' : 'major';
+      const domPc = (item.rootPc + 7) % 12;
+      const subPc = (item.rootPc + 5) % 12;
+
+      const makeOptId = (pc, km) => `${pc}_${km}`;
+      const correctId = makeOptId(item.rootPc, item.keyMode);
+      const rawOpts = [
+        { id: correctId, rootPc: item.rootPc, keyMode: item.keyMode },
+        { id: makeOptId(relPc, relMode), rootPc: relPc, keyMode: relMode },
+        { id: makeOptId(domPc, item.keyMode), rootPc: domPc, keyMode: item.keyMode },
+        { id: makeOptId(subPc, item.keyMode), rootPc: subPc, keyMode: item.keyMode }
+      ];
+      // Shuffle deterministically-safe
+      const options = rawOpts
+        .map((o) => ({ o, r: Math.random() }))
+        .sort((a, b) => a.r - b.r)
+        .map((x) => x.o);
+
+      state.tqTarget = {
+        mode: 'key',
+        chords: item.chords,
+        correctId,
+        correctRootPc: item.rootPc,
+        correctKeyMode: item.keyMode,
+        options
+      };
+    } else {
+      const keys = [
+        { rootPc: 0, keyMode: 'major' },
+        { rootPc: 7, keyMode: 'major' },
+        { rootPc: 2, keyMode: 'major' },
+        { rootPc: 5, keyMode: 'major' },
+        { rootPc: 9, keyMode: 'minor' },
+        { rootPc: 4, keyMode: 'minor' }
+      ];
+      const k = keys[Math.floor(Math.random() * keys.length)];
+      const dia = Data.getKeyDiatonicChords(k.rootPc, k.keyMode);
+      const pool = k.keyMode === 'minor' ? [dia.chords[0], dia.chords[3], dia.harmonicV7, dia.chords[5]] : [dia.chords[0], dia.chords[3], dia.chords[4], dia.chords[5]];
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+
+      const options = pool.map((c) => ({
+        id: c.roman,
+        roman: c.roman,
+        fn: c.harmonicFunction
+      }));
+
+      state.tqTarget = {
+        mode: 'roman',
+        keyRootPc: k.rootPc,
+        keyMode: k.keyMode,
+        tonicChord: dia.chords[0].symbol,
+        targetChord: picked.symbol,
+        chords: [dia.chords[0].symbol, picked.symbol],
+        correctId: picked.roman,
+        options
+      };
+    }
+
+    if (autoPlay) playTheoryQuizPrompt();
+    renderDrillsTab();
+  }
+
+  function playTheoryQuizPrompt() {
+    if (!state.tqTarget) return;
+    const ctx = audio.ensureContext();
+    const now = ctx ? ctx.currentTime : 0;
+    const tuning = Data.TUNINGS[state.tuningId];
+    state.tqTarget.chords.forEach((sym, idx) => {
+      const ch = Data.resolveChordForSymbol(sym);
+      const v = ch.voicings[0];
+      audio.strumChord(v.frets, tuning.midi, {
+        time: now + idx * 0.72,
+        direction: 'down',
+        gain: 0.65,
+        dampPrevious: true
+      });
+    });
+  }
+
+  function submitTheoryQuizAnswer(optId, optLabel) {
+    if (!state.tqTarget || state.tqAnswered) return;
+    state.tqAnswered = true;
+    state.tqTotal += 1;
+    const isCorrect = optId === state.tqTarget.correctId;
+    if (isCorrect) {
+      state.tqCorrect += 1;
+      state.tqStreak += 1;
+    } else {
+      state.tqStreak = 0;
+    }
+    recordPracticeActivity(4);
+
+    const correctLabel =
+      state.tqTarget.mode === 'key'
+        ? formatKeyName(state.tqTarget.correctRootPc, state.tqTarget.correctKeyMode)
+        : state.tqTarget.correctId;
+
+    const fb = $('tq-feedback');
+    if (fb) {
+      fb.textContent = isCorrect
+        ? `${t('tqCorrect')} ${correctLabel}`
+        : `${t('tqWrong')} ${correctLabel}`;
+      fb.className = `fc-badge ${isCorrect ? 'fc-badge-success' : 'fc-badge-error'}`;
+    }
+
+    const stEl = $('tq-streak');
+    const accEl = $('tq-accuracy');
+    if (stEl) stEl.textContent = String(state.tqStreak);
+    if (accEl) {
+      const pct = state.tqTotal ? Math.round((state.tqCorrect / state.tqTotal) * 100) : 0;
+      accEl.textContent = `${pct}% (${state.tqCorrect}/${state.tqTotal})`;
+    }
+  }
+
+  function renderTheoryQuiz() {
+    if (!state.tqTarget) nextTheoryQuizQuestion(false);
+    const modeSel = $('tq-mode-select');
+    if (modeSel) modeSel.value = state.tqMode;
+
+    const stEl = $('tq-streak');
+    const accEl = $('tq-accuracy');
+    if (stEl) stEl.textContent = String(state.tqStreak);
+    if (accEl) {
+      const pct = state.tqTotal ? Math.round((state.tqCorrect / state.tqTotal) * 100) : 0;
+      accEl.textContent = `${pct}% (${state.tqCorrect}/${state.tqTotal})`;
+    }
+
+    const promptEl = $('tq-prompt');
+    const stripEl = $('tq-visual-strip');
+    const tgt = state.tqTarget;
+    if (promptEl && tgt) {
+      if (tgt.mode === 'key') {
+        promptEl.textContent = t('tqPromptKey');
+      } else {
+        promptEl.textContent = t('tqPromptRoman', {
+          key: formatKeyName(tgt.keyRootPc, tgt.keyMode),
+          chord: tgt.targetChord
+        });
+      }
+    }
+
+    if (stripEl && tgt) {
+      stripEl.innerHTML = '';
+      tgt.chords.forEach((sym) => {
+        const b = document.createElement('span');
+        b.className = 'fc-badge fc-badge-primary';
+        b.textContent = sym;
+        stripEl.appendChild(b);
+      });
+    }
+
+    const fb = $('tq-feedback');
+    if (fb && !state.tqAnswered) {
+      fb.textContent = state.lang === 'vi' ? 'Chọn đáp án đúng bên dưới.' : 'Select the matching answer below.';
+      fb.className = 'fc-badge';
+    }
+
+    const pad = $('tq-options-pad');
+    if (pad && tgt) {
+      pad.innerHTML = '';
+      tgt.options.forEach((opt, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = `tq-opt-${idx}`;
+        btn.className = 'fc-btn';
+        const label =
+          tgt.mode === 'key'
+            ? formatKeyName(opt.rootPc, opt.keyMode)
+            : `${opt.roman} (${formatFunctionLabel(opt.fn)})`;
+        btn.textContent = label;
+        btn.addEventListener('click', () => submitTheoryQuizAnswer(opt.id, label));
+        pad.appendChild(btn);
+      });
+    }
+  }
+
   function renderDrillsTab() {
-    const isEar = state.drillsSubMode === 'ear';
+    const mode = state.drillsSubMode;
     const fbBtn = $('drills-sub-fretboard');
     const earBtn = $('drills-sub-ear');
+    const thBtn = $('drills-sub-theory');
     const fbView = $('drills-fretboard-view');
     const earView = $('drills-ear-view');
+    const thView = $('drills-theory-view');
 
-    if (fbBtn) fbBtn.classList.toggle('is-selected', !isEar);
-    if (earBtn) earBtn.classList.toggle('is-selected', isEar);
-    if (fbView) fbView.classList.toggle('fc-hidden', isEar);
-    if (earView) earView.classList.toggle('fc-hidden', !isEar);
+    if (fbBtn) fbBtn.classList.toggle('is-selected', mode === 'fretboard');
+    if (earBtn) earBtn.classList.toggle('is-selected', mode === 'ear');
+    if (thBtn) thBtn.classList.toggle('is-selected', mode === 'theory');
+    if (fbView) fbView.classList.toggle('fc-hidden', mode !== 'fretboard');
+    if (earView) earView.classList.toggle('fc-hidden', mode !== 'ear');
+    if (thView) thView.classList.toggle('fc-hidden', mode !== 'theory');
 
-    if (!isEar) {
+    if (mode === 'fretboard') {
       if (!state.quizTarget) nextFretboardQuizQuestion(false);
       const scopeSel = $('quiz-scope-select');
       if (scopeSel) scopeSel.value = state.quizScope;
@@ -2016,7 +2305,7 @@
           pad.appendChild(btn);
         });
       }
-    } else {
+    } else if (mode === 'ear') {
       if (!state.earTarget) nextEarQuestion(false);
       const modeSel = $('ear-mode-select');
       const diffSel = $('ear-diff-select');
@@ -2025,8 +2314,8 @@
 
       const pBtn = $('ear-play-primary-btn');
       const sBtn = $('ear-play-secondary-btn');
-      if (pBtn) pBtn.textContent = state.earMode === 'intervals' ? 'Play Melodic (1 → 2)' : 'Play Strum';
-      if (sBtn) sBtn.textContent = state.earMode === 'intervals' ? 'Play Harmonic (Together)' : 'Play Arpeggio';
+      if (pBtn) pBtn.textContent = state.earMode === 'intervals' ? t('earPlayMelodic') : t('earPlayStrum');
+      if (sBtn) sBtn.textContent = state.earMode === 'intervals' ? t('earPlayHarmonic') : t('earPlayArp');
 
       const stEl = $('ear-streak');
       const accEl = $('ear-accuracy');
@@ -2059,12 +2348,1177 @@
           pad.appendChild(b);
         });
       }
+    } else {
+      renderTheoryQuiz();
     }
+  }
+
+  // ==================== SHARED MUSIC THEORY FORMATTERS ====================
+  function formatKeyName(rootPc, mode, preferFlats) {
+    if (I18n && typeof I18n.formatKeyLabel === 'function') {
+      return I18n.formatKeyLabel(rootPc, mode, state.lang, preferFlats);
+    }
+    const n = Data.getNoteName(rootPc, preferFlats);
+    return `${n} ${mode === 'minor' ? 'Minor' : 'Major'}`;
+  }
+
+  function formatFunctionLabel(fn) {
+    const mapVi = {
+      tonic: 'Chủ âm',
+      subdominant: 'Hạ át',
+      dominant: 'Át âm',
+      borrowed: 'Vay mượn',
+      rest: 'Nghỉ'
+    };
+    const mapEn = {
+      tonic: 'Tonic',
+      subdominant: 'Subdominant',
+      dominant: 'Dominant',
+      borrowed: 'Borrowed',
+      rest: 'Rest'
+    };
+    return state.lang === 'vi' ? mapVi[fn] || fn : mapEn[fn] || fn;
+  }
+
+  function getFnBadgeClass(fn) {
+    if (fn === 'tonic') return 'fc-fn-tonic';
+    if (fn === 'subdominant') return 'fc-fn-subdominant';
+    if (fn === 'dominant') return 'fc-fn-dominant';
+    if (fn === 'borrowed') return 'fc-fn-borrowed';
+    return '';
+  }
+
+  function sendSongToJam(chords, keyRootPc, keyMode, bpm) {
+    const cleaned = (chords || []).filter((c) => c && c !== 'N').slice(0, 16);
+    if (!cleaned.length) return;
+    stopAllClocks();
+    state.jamChords = cleaned.map((c) => Data.resolveChordForSymbol(c).id);
+    state.jamActiveBar = 0;
+    state.jamCapo = 0;
+    state.jamBpm = Math.max(50, Math.min(180, Number(bpm) || 92));
+    state.jamNotes = `${formatKeyName(keyRootPc, keyMode)} (${cleaned.join(' – ')})`;
+    switchTab('jam');
+  }
+
+  function sendKeyToFretboard(rootPc, mode) {
+    stopAllClocks();
+    state.fbRoot = Number(rootPc) || 0;
+    state.fbScaleId = mode === 'minor' ? 'natural_minor' : 'major';
+    state.fbPosition = 1;
+    state.fbOverlayIdx = 0;
+    switchTab('fretboard');
+  }
+
+  // ==================== TAB 2: SONG KEY & CHORD ANALYZER ====================
+  let songListener = null;
+  if (Analyzer && typeof Analyzer.LiveSongListener === 'function') {
+    songListener = new Analyzer.LiveSongListener({
+      onStatus(status, message) {
+        state.analyzerMicActive = status === 'listening';
+        state.analyzerMicStatus = message;
+        renderAnalyzerMic();
+      },
+      onUpdate(data) {
+        state.analyzerMicData = data;
+        renderAnalyzerMic();
+      }
+    });
+  }
+
+  function getAnalyzerPlaybackTime() {
+    if (!state.analyzerIsPlaying || !audio.ctx) {
+      return state.analyzerOffsetSec;
+    }
+    const elapsed = audio.ctx.currentTime - state.analyzerPlayStartCtxSec;
+    return state.analyzerOffsetSec + Math.max(0, elapsed);
+  }
+
+  function pauseAnalyzerPlayback() {
+    if (state.analyzerRafId !== null) {
+      cancelAnimationFrame(state.analyzerRafId);
+      state.analyzerRafId = null;
+    }
+    if (state.analyzerIsPlaying) {
+      state.analyzerOffsetSec = getAnalyzerPlaybackTime();
+    }
+    state.analyzerIsPlaying = false;
+    if (state.analyzerSourceNode) {
+      try {
+        state.analyzerSourceNode.onended = null;
+        state.analyzerSourceNode.stop();
+        state.analyzerSourceNode.disconnect();
+      } catch (_) {}
+      state.analyzerSourceNode = null;
+    }
+    updateAnalyzerTransportUI();
+  }
+
+  function startAnalyzerPlayback() {
+    if (!state.analyzerAudioBuffer) return;
+    const ctx = audio.ensureContext();
+    if (!ctx) return;
+    if (state.activeClockMode) stopAllClocks();
+    if (state.analyzerIsPlaying) {
+      pauseAnalyzerPlayback();
+      return;
+    }
+    const dur = state.analyzerAudioBuffer.duration;
+    if (state.analyzerOffsetSec >= dur - 0.05) {
+      state.analyzerOffsetSec = 0;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = state.analyzerAudioBuffer;
+    src.connect(audio.masterGain);
+    const offset = Math.max(0, Math.min(dur - 0.02, state.analyzerOffsetSec));
+    state.analyzerPlayStartCtxSec = ctx.currentTime;
+    state.analyzerSourceNode = src;
+    state.analyzerIsPlaying = true;
+
+    src.onended = () => {
+      if (state.analyzerSourceNode === src) {
+        state.analyzerIsPlaying = false;
+        state.analyzerOffsetSec = 0;
+        state.analyzerSourceNode = null;
+        if (state.analyzerRafId !== null) {
+          cancelAnimationFrame(state.analyzerRafId);
+          state.analyzerRafId = null;
+        }
+        renderAnalyzerLiveVisuals();
+        updateAnalyzerTransportUI();
+      }
+    };
+    src.start(0, offset);
+    updateAnalyzerTransportUI();
+
+    const tick = () => {
+      if (!state.analyzerIsPlaying) return;
+      renderAnalyzerLiveVisuals();
+      updateAnalyzerTransportUI();
+      state.analyzerRafId = requestAnimationFrame(tick);
+    };
+    state.analyzerRafId = requestAnimationFrame(tick);
+  }
+
+  function seekAnalyzerTo(sec) {
+    if (!state.analyzerAudioBuffer) return;
+    const dur = state.analyzerAudioBuffer.duration;
+    const wasPlaying = state.analyzerIsPlaying;
+    if (wasPlaying) pauseAnalyzerPlayback();
+    state.analyzerOffsetSec = Math.max(0, Math.min(dur - 0.05, sec));
+    renderAnalyzerLiveVisuals();
+    updateAnalyzerTransportUI();
+    if (wasPlaying) startAnalyzerPlayback();
+  }
+
+  function updateAnalyzerTransportUI() {
+    const playBtn = $('an-play-btn');
+    if (playBtn) {
+      playBtn.textContent = state.analyzerIsPlaying ? t('anPauseTrack') : t('anPlayTrack');
+      playBtn.classList.toggle('fc-btn-primary', !state.analyzerIsPlaying);
+    }
+    const timeEl = $('an-time-display');
+    const dur = state.analyzerAudioRes ? state.analyzerAudioRes.durationSec : 0;
+    const cur = Math.min(dur, getAnalyzerPlaybackTime());
+    if (timeEl) {
+      timeEl.textContent = `${formatClock(cur)} / ${formatClock(dur)}`;
+    }
+  }
+
+  function createAudioBufferFromMono(samples, sampleRate) {
+    const ctx = audio.ensureContext();
+    if (ctx) {
+      const buf = ctx.createBuffer(1, samples.length, sampleRate);
+      buf.copyToChannel(samples, 0);
+      return buf;
+    }
+    return {
+      duration: samples.length / sampleRate,
+      sampleRate,
+      numberOfChannels: 1,
+      getChannelData: () => samples
+    };
+  }
+
+  function runDemoTrack(demoId) {
+    if (!Analyzer) return;
+    const demo = Analyzer.DEMO_SONGS.find((d) => d.id === demoId) || Analyzer.DEMO_SONGS[0];
+    pauseAnalyzerPlayback();
+    state.analyzerActiveDemoId = demo.id;
+    state.analyzerFileName = state.lang === 'vi' ? demo.titleVi : demo.titleEn;
+
+    const synth = Analyzer.synthesizeDemoAudio(demo.chords, demo.bpm, 22050);
+    state.analyzerAudioBuffer = createAudioBufferFromMono(synth.samples, synth.sampleRate);
+    state.analyzerAudioRes = Analyzer.analyzeAudioSamples([synth.samples], synth.sampleRate);
+    state.analyzerOffsetSec = 0;
+    state.analyzerCapo = 0;
+    state.analyzerStatusText = t('anStatusDone', {
+      file: state.analyzerFileName,
+      dur: state.analyzerAudioRes.durationSec.toFixed(1),
+      count: state.analyzerAudioRes.segments.length
+    });
+    recordPracticeActivity(5);
+    renderAnalyzerTab();
+  }
+
+  async function handleAudioFileUpload(file) {
+    if (!file || !Analyzer) return;
+    pauseAnalyzerPlayback();
+    state.analyzerActiveDemoId = '';
+    state.analyzerFileName = file.name;
+    const statusEl = $('analyzer-audio-status');
+    if (statusEl) {
+      statusEl.textContent = t('anStatusDecoding');
+      statusEl.className = 'fc-surface-inset';
+    }
+
+    try {
+      const arrBuf = await file.arrayBuffer();
+      let ctx = audio.ensureContext();
+      if (!ctx && typeof window !== 'undefined') {
+        const OffCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        if (OffCtx) ctx = new OffCtx(1, 44100, 44100);
+      }
+      if (!ctx || typeof ctx.decodeAudioData !== 'function') {
+        throw new Error('AudioContext unavailable');
+      }
+
+      const decoded = await new Promise((resolve, reject) => {
+        const res = ctx.decodeAudioData(arrBuf.slice(0), resolve, reject);
+        if (res && typeof res.then === 'function') res.then(resolve, reject);
+      });
+
+      const channels = [];
+      for (let c = 0; c < decoded.numberOfChannels; c += 1) {
+        channels.push(decoded.getChannelData(c));
+      }
+
+      state.analyzerAudioBuffer = decoded;
+      state.analyzerAudioRes = Analyzer.analyzeAudioSamples(channels, decoded.sampleRate);
+      state.analyzerOffsetSec = 0;
+      state.analyzerCapo = 0;
+      state.analyzerStatusText = t('anStatusDone', {
+        file: file.name,
+        dur: state.analyzerAudioRes.durationSec.toFixed(1),
+        count: state.analyzerAudioRes.segments.length
+      });
+      recordPracticeActivity(5);
+      renderAnalyzerTab();
+    } catch (_) {
+      state.analyzerStatusText = t('anStatusErr');
+      if (statusEl) {
+        statusEl.textContent = state.analyzerStatusText;
+        statusEl.className = 'fc-surface-inset fc-badge-error';
+      }
+    }
+  }
+
+  function renderAnalyzerLiveVisuals() {
+    const res = state.analyzerAudioRes;
+    if (!res) return;
+    const curTime = Math.min(res.durationSec, getAnalyzerPlaybackTime());
+    const capo = Number(state.analyzerCapo) || 0;
+    const trLabel = (sym) => {
+      if (!sym || sym === 'N' || capo === 0) return sym;
+      return Analyzer.transposeSingleChord(sym, 12 - capo, res.key.preferFlats);
+    };
+
+    const segs = res.segments;
+    let activeIdx = segs.findIndex((s) => curTime >= s.startSec && curTime < s.endSec);
+    if (activeIdx < 0) activeIdx = segs.length > 0 ? 0 : -1;
+    const currSeg = activeIdx >= 0 ? segs[activeIdx] : null;
+    const nextSeg = activeIdx >= 0 && activeIdx + 1 < segs.length ? segs[activeIdx + 1] : null;
+
+    // Waveform SVG
+    const waveHost = $('an-waveform-host');
+    if (waveHost) {
+      const displaySegs = segs.map((s) => Object.assign({}, s, { symbol: trLabel(s.symbol) }));
+      waveHost.innerHTML = SVG.renderWaveformTimelineSVG(res.waveformPeaks, displaySegs, res.durationSec, curTime);
+      const hit = waveHost.querySelector('[data-seek-target]');
+      if (hit) {
+        hit.addEventListener('click', (e) => {
+          const rect = hit.getBoundingClientRect();
+          const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          seekAnalyzerTo(ratio * res.durationSec);
+        });
+      }
+    }
+
+    // Highlight active timeline chip
+    const strip = $('an-timeline-strip');
+    if (strip) {
+      Array.from(strip.children).forEach((el, idx) => {
+        el.classList.toggle('is-active', idx === activeIdx);
+      });
+    }
+
+    // Live Chromagram
+    const frameIdx = Math.min(
+      res.frameChromas.length - 1,
+      Math.max(0, Math.floor(curTime / res.frameDurationSec))
+    );
+    const frameChroma = res.frameChromas[frameIdx] || res.avgChroma;
+    const frameBass = res.frameBassChromas[frameIdx] || null;
+    const currChordObj = currSeg && currSeg.symbol !== 'N' ? Data.resolveChordForSymbol(currSeg.symbol) : null;
+    const hlPcs = currChordObj
+      ? new Set(currChordObj.intervals.map((iv) => (currChordObj.root + iv) % 12))
+      : new Set();
+
+    const chromaHost = $('an-chroma-host');
+    if (chromaHost) {
+      chromaHost.innerHTML = SVG.renderChromagramSVG(frameChroma, frameBass, hlPcs);
+    }
+
+    // Current & Up Next Chord Diagrams (using finger-shape chord if capo active)
+    const tuning = Data.TUNINGS[state.tuningId];
+    const currShapeSym = currSeg ? trLabel(currSeg.symbol) : '—';
+    const nextShapeSym = nextSeg ? trLabel(nextSeg.symbol) : '—';
+
+    const currSymEl = $('an-curr-chord-sym');
+    if (currSymEl) {
+      currSymEl.textContent = currSeg && capo > 0 && currSeg.symbol !== 'N' ? `${currShapeSym} (${currSeg.symbol})` : currShapeSym;
+    }
+    const nextSymEl = $('an-next-chord-sym');
+    if (nextSymEl) {
+      nextSymEl.textContent = nextSeg && capo > 0 && nextSeg.symbol !== 'N' ? `${nextShapeSym} (${nextSeg.symbol})` : nextShapeSym;
+    }
+
+    const currDiagEl = $('an-curr-chord-diag');
+    if (currDiagEl) {
+      if (currSeg && currSeg.symbol !== 'N') {
+        const ch = Data.resolveChordForSymbol(currShapeSym);
+        currDiagEl.innerHTML = SVG.renderChordDiagramSVG(ch.voicings[0], {
+          leftHanded: state.leftHanded,
+          capo,
+          compact: true,
+          stringLabels: tuning.labels
+        });
+      } else {
+        currDiagEl.innerHTML = '';
+      }
+    }
+
+    const nextDiagEl = $('an-next-chord-diag');
+    if (nextDiagEl) {
+      if (nextSeg && nextSeg.symbol !== 'N') {
+        const ch = Data.resolveChordForSymbol(nextShapeSym);
+        nextDiagEl.innerHTML = SVG.renderChordDiagramSVG(ch.voicings[0], {
+          leftHanded: state.leftHanded,
+          capo,
+          compact: true,
+          stringLabels: tuning.labels
+        });
+      } else {
+        nextDiagEl.innerHTML = '';
+      }
+    }
+  }
+
+  function renderAnalyzerAudioResults() {
+    const res = state.analyzerAudioRes;
+    const box = $('analyzer-audio-results');
+    if (!box) return;
+    if (!res) {
+      box.classList.add('fc-hidden');
+      return;
+    }
+    box.classList.remove('fc-hidden');
+
+    const keyEl = $('an-key-main');
+    if (keyEl) keyEl.textContent = formatKeyName(res.key.rootPc, res.key.mode, res.key.preferFlats);
+    const relEl = $('an-key-rel');
+    if (relEl) relEl.textContent = formatKeyName(res.relativeKey.rootPc, res.relativeKey.mode, res.relativeKey.preferFlats);
+    const bpmEl = $('an-bpm-val');
+    if (bpmEl) bpmEl.textContent = `${res.bpm} BPM`;
+    const bestCapo = res.capoSuggestions && res.capoSuggestions[0];
+    const capoEl = $('an-capo-best');
+    if (capoEl) {
+      capoEl.textContent = bestCapo
+        ? bestCapo.capo === 0
+          ? `Capo 0 (${bestCapo.shapeKeySymbol})`
+          : `Capo ${bestCapo.capo} → ${bestCapo.shapeKeySymbol}`
+        : 'Capo 0';
+    }
+
+    const candHost = $('an-candidates-list');
+    if (candHost) {
+      candHost.innerHTML = '';
+      res.keyCandidates.forEach((c, idx) => {
+        const span = document.createElement('span');
+        span.className = `fc-badge${idx === 0 ? ' fc-badge-primary' : ''}`;
+        span.textContent = `${formatKeyName(c.rootPc, c.mode, c.preferFlats)} · ${Math.round(c.confidence * 100)}%`;
+        candHost.appendChild(span);
+      });
+    }
+
+    const capoSel = $('an-capo-select');
+    if (capoSel) capoSel.value = String(state.analyzerCapo);
+
+    // Timeline chips
+    const strip = $('an-timeline-strip');
+    if (strip) {
+      strip.innerHTML = '';
+      const capo = Number(state.analyzerCapo) || 0;
+      res.segments.forEach((seg, idx) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.id = `an-seg-${idx}`;
+        chip.className = `fc-timeline-chip${!seg.inKey ? ' is-borrowed' : ''}`;
+        const dispSym = capo > 0 && seg.symbol !== 'N'
+          ? Analyzer.transposeSingleChord(seg.symbol, 12 - capo, res.key.preferFlats)
+          : seg.symbol;
+
+        const top = document.createElement('strong');
+        top.textContent = dispSym;
+        const bot = document.createElement('span');
+        bot.style.fontSize = '12px';
+        bot.style.opacity = '0.82';
+        bot.textContent = `${seg.roman} · ${seg.startSec.toFixed(1)}s`;
+        chip.appendChild(top);
+        chip.appendChild(bot);
+
+        chip.addEventListener('click', () => {
+          seekAnalyzerTo(seg.startSec + 0.02);
+          if (seg.symbol !== 'N') {
+            const ch = Data.resolveChordForSymbol(dispSym);
+            audio.strumChord(ch.voicings[0].frets, Data.TUNINGS[state.tuningId].midi, { direction: 'down', capo });
+          }
+        });
+        strip.appendChild(chip);
+      });
+    }
+
+    // Diatonic chords in key
+    const diaHost = $('an-diatonic-strip');
+    if (diaHost) {
+      diaHost.innerHTML = '';
+      const list = res.diatonicChords.slice();
+      if (res.harmonicV7) list.push(res.harmonicV7);
+      list.forEach((dc) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `fc-btn fc-btn-sm ${getFnBadgeClass(dc.harmonicFunction)}`;
+        b.textContent = `${dc.roman}: ${dc.symbol}`;
+        b.addEventListener('click', () => {
+          const ch = Data.resolveChordForSymbol(dc.symbol);
+          audio.strumChord(ch.voicings[0].frets, Data.TUNINGS[state.tuningId].midi, { direction: 'down' });
+        });
+        diaHost.appendChild(b);
+      });
+    }
+
+    renderAnalyzerLiveVisuals();
+    updateAnalyzerTransportUI();
+  }
+
+  function renderAnalyzerMic() {
+    const btn = $('an-mic-btn');
+    if (btn) {
+      btn.textContent = state.analyzerMicActive ? t('anMicStop') : t('anMicStart');
+      btn.classList.toggle('fc-btn-primary', !state.analyzerMicActive);
+    }
+    const statusEl = $('an-mic-status');
+    if (statusEl) statusEl.textContent = state.analyzerMicStatus;
+
+    const d = state.analyzerMicData;
+    const chromaHost = $('an-mic-chroma-host');
+    const currSym = $('an-mic-curr-sym');
+    const currDiag = $('an-mic-curr-diag');
+    const keyVal = $('an-mic-key-val');
+    const candHost = $('an-mic-candidates');
+    const histHost = $('an-mic-history');
+
+    const chord = d && d.currentChord ? d.currentChord : null;
+    const chObj = chord ? Data.resolveChordForSymbol(chord.symbol) : null;
+    const hlPcs = chObj ? new Set(chObj.intervals.map((iv) => (chObj.root + iv) % 12)) : new Set();
+
+    if (chromaHost) {
+      chromaHost.innerHTML = SVG.renderChromagramSVG(
+        d ? d.chroma : null,
+        d ? d.bassChroma : null,
+        hlPcs
+      );
+    }
+    if (currSym) currSym.textContent = chord ? chord.symbol : '—';
+    if (currDiag) {
+      if (chObj) {
+        currDiag.innerHTML = SVG.renderChordDiagramSVG(chObj.voicings[0], {
+          leftHanded: state.leftHanded,
+          compact: true,
+          stringLabels: Data.TUNINGS[state.tuningId].labels
+        });
+      } else {
+        currDiag.innerHTML = '';
+      }
+    }
+    if (keyVal) {
+      keyVal.textContent =
+        d && d.keyInfo && d.keyInfo.key
+          ? formatKeyName(d.keyInfo.key.rootPc, d.keyInfo.key.mode, d.keyInfo.key.preferFlats)
+          : '—';
+    }
+    if (candHost) {
+      candHost.innerHTML = '';
+      if (d && d.keyInfo && d.keyInfo.candidates) {
+        d.keyInfo.candidates.forEach((c, idx) => {
+          const s = document.createElement('span');
+          s.className = `fc-badge${idx === 0 ? ' fc-badge-primary' : ''}`;
+          s.textContent = `${formatKeyName(c.rootPc, c.mode, c.preferFlats)} · ${Math.round(c.confidence * 100)}%`;
+          candHost.appendChild(s);
+        });
+      }
+    }
+    if (histHost) {
+      histHost.innerHTML = '';
+      const hist = (d && d.chordHistory) || [];
+      hist.forEach((h) => {
+        const b = document.createElement('span');
+        b.className = 'fc-badge';
+        b.textContent = h.symbol;
+        histHost.appendChild(b);
+      });
+    }
+  }
+
+  const TEXT_PRESETS = [
+    {
+      labelVi: 'Ballad Việt [Am]',
+      labelEn: 'V-Pop Ballad [Am]',
+      text: '[Am]Ngày hôm qua [F]em bước đi\n[C]Để lại đây [G]những nỗi sầu\n[Dm]Giờ còn đâu [E7]giấc mơ [Am]đầu'
+    },
+    {
+      labelVi: 'Pop Hiện Đại (G)',
+      labelEn: 'Pop Anthem (G)',
+      text: 'G - D - Em - C\nG - D - C - G'
+    },
+    {
+      labelVi: 'Tone Cao Eb (Capo)',
+      labelEn: 'High Key Eb (Capo)',
+      text: '[Eb]Ánh nắng ban [Bb]mai nhẹ rơi\n[Cm]Khẽ hát câu [Ab]ca tình yêu'
+    },
+    {
+      labelVi: 'Hợp Âm Trên Lời (C)',
+      labelEn: 'Chords Over Lyrics (C)',
+      text: 'C         G         Am        Em\nMột ngày mới nắng lên ngập tràn\nF         C         Dm        G\nĐàn nhẹ vang khúc ca dịu dàng'
+    }
+  ];
+
+  function analyzeCurrentChordText() {
+    if (!Analyzer) return;
+    const tr = ((state.analyzerTextTranspose % 12) + 12) % 12;
+    const shiftedText = tr === 0 ? state.analyzerTextInput : Analyzer.transposeChordText(state.analyzerTextInput, tr);
+    state.analyzerTextRes = Analyzer.analyzeChordText(shiftedText);
+    state.analyzerTextRes._previewText = shiftedText;
+  }
+
+  function renderAnalyzerText() {
+    const presetsHost = $('an-text-presets');
+    if (presetsHost && presetsHost.children.length === 0) {
+      TEXT_PRESETS.forEach((pr, idx) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.id = `an-text-preset-${idx}`;
+        b.className = 'fc-btn fc-btn-sm fc-btn-pill';
+        b.textContent = state.lang === 'vi' ? pr.labelVi : pr.labelEn;
+        b.addEventListener('click', () => {
+          state.analyzerTextInput = pr.text;
+          state.analyzerTextTranspose = 0;
+          const ta = $('analyzer-text-input');
+          if (ta) ta.value = pr.text;
+          analyzeCurrentChordText();
+          renderAnalyzerText();
+        });
+        presetsHost.appendChild(b);
+      });
+    } else if (presetsHost) {
+      Array.from(presetsHost.children).forEach((b, idx) => {
+        if (TEXT_PRESETS[idx]) {
+          b.textContent = state.lang === 'vi' ? TEXT_PRESETS[idx].labelVi : TEXT_PRESETS[idx].labelEn;
+        }
+      });
+    }
+
+    const ta = $('analyzer-text-input');
+    if (ta && ta.value !== state.analyzerTextInput) ta.value = state.analyzerTextInput;
+
+    const trBadge = $('an-tr-val');
+    if (trBadge) {
+      const s = state.analyzerTextTranspose;
+      trBadge.textContent = s > 0 ? `+${s}` : String(s);
+    }
+
+    if (!state.analyzerTextRes) analyzeCurrentChordText();
+    const res = state.analyzerTextRes;
+    const resultsBox = $('analyzer-text-results');
+    if (!resultsBox) return;
+
+    if (!res || !res.ok) {
+      resultsBox.classList.add('fc-hidden');
+      return;
+    }
+    resultsBox.classList.remove('fc-hidden');
+
+    const keyEl = $('an-txt-key');
+    if (keyEl) keyEl.textContent = formatKeyName(res.key.rootPc, res.key.mode, res.key.preferFlats);
+    const relEl = $('an-txt-rel');
+    if (relEl) relEl.textContent = formatKeyName(res.relativeKey.rootPc, res.relativeKey.mode, res.relativeKey.preferFlats);
+
+    const candHost = $('an-txt-candidates');
+    if (candHost) {
+      candHost.innerHTML = '';
+      res.keyCandidates.forEach((c, idx) => {
+        const sp = document.createElement('span');
+        sp.className = `fc-badge${idx === 0 ? ' fc-badge-primary' : ''}`;
+        sp.textContent = `${formatKeyName(c.rootPc, c.mode, c.preferFlats)} · ${Math.round(c.confidence * 100)}%`;
+        candHost.appendChild(sp);
+      });
+    }
+
+    const romanHost = $('an-txt-roman-list');
+    if (romanHost) {
+      romanHost.innerHTML = '';
+      res.analyzedChords.forEach((ac) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `fc-btn fc-btn-sm ${getFnBadgeClass(ac.functionRole)}`;
+        const tag = ac.inKey ? formatFunctionLabel(ac.functionRole) : t('anBorrowedTag');
+        chip.textContent = `${ac.symbol} → ${ac.roman} (${tag})`;
+        chip.addEventListener('click', () => {
+          const ch = Data.resolveChordForSymbol(ac.symbol);
+          audio.strumChord(ch.voicings[0].frets, Data.TUNINGS[state.tuningId].midi, { direction: 'down' });
+        });
+        romanHost.appendChild(chip);
+      });
+    }
+
+    const capoList = $('an-txt-capo-list');
+    if (capoList) {
+      capoList.innerHTML = '';
+      res.capoSuggestions.forEach((cp, idx) => {
+        const row = document.createElement('div');
+        row.className = 'fc-surface-inset fc-flex-between';
+        if (idx === 0) row.style.borderColor = 'var(--success)';
+
+        const left = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent =
+          cp.capo === 0
+            ? `${state.lang === 'vi' ? 'Không Capo (Đánh trực tiếp)' : 'No Capo (Open)'} — ${cp.shapeKeySymbol}`
+            : `Capo ${cp.capo} → ${state.lang === 'vi' ? 'Đánh bộ' : 'Play shapes'} ${cp.shapeKeySymbol}`;
+        const sub = document.createElement('div');
+        sub.className = 'fc-muted fc-mono';
+        sub.style.fontSize = '12px';
+        sub.textContent = cp.shapeChords.join(' · ');
+        left.appendChild(title);
+        left.appendChild(sub);
+
+        const badge = document.createElement('span');
+        badge.className = `fc-badge${idx === 0 ? ' fc-badge-success' : ''}`;
+        badge.textContent = `${Math.round(cp.easyRatio * 100)}% ${state.lang === 'vi' ? 'thế mở' : 'open'}`;
+
+        row.appendChild(left);
+        row.appendChild(badge);
+        capoList.appendChild(row);
+      });
+    }
+
+    const previewEl = $('an-txt-preview');
+    if (previewEl) {
+      previewEl.textContent = res._previewText || state.analyzerTextInput;
+    }
+
+    const diagGrid = $('an-txt-diagrams-grid');
+    if (diagGrid) {
+      diagGrid.innerHTML = '';
+      const tuning = Data.TUNINGS[state.tuningId];
+      res.uniqueChords.forEach((sym) => {
+        const ch = Data.resolveChordForSymbol(sym);
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'fc-diagram-tile';
+
+        const lbl = document.createElement('strong');
+        lbl.style.fontSize = '16px';
+        lbl.textContent = sym;
+
+        const svgWrap = document.createElement('div');
+        svgWrap.innerHTML = SVG.renderChordDiagramSVG(ch.voicings[0], {
+          leftHanded: state.leftHanded,
+          compact: true,
+          stringLabels: tuning.labels
+        });
+
+        tile.appendChild(lbl);
+        tile.appendChild(svgWrap);
+        tile.addEventListener('click', () => {
+          audio.strumChord(ch.voicings[0].frets, tuning.midi, { direction: 'down' });
+        });
+        diagGrid.appendChild(tile);
+      });
+    }
+  }
+
+  function renderAnalyzerTab() {
+    const sub = state.analyzerSubMode;
+    ['audio', 'mic', 'text'].forEach((m) => {
+      const btn = $(`an-sub-${m}`);
+      const view = $(`analyzer-${m}-view`);
+      if (btn) btn.classList.toggle('is-selected', sub === m);
+      if (view) view.classList.toggle('fc-hidden', sub !== m);
+    });
+
+    const demoList = $('analyzer-demo-list');
+    if (demoList && Analyzer) {
+      demoList.innerHTML = '';
+      Analyzer.DEMO_SONGS.forEach((d, idx) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.id = `analyzer-demo-${idx}`;
+        b.className = `fc-btn fc-btn-sm${state.analyzerActiveDemoId === d.id ? ' is-selected' : ''}`;
+        b.textContent = state.lang === 'vi' ? d.titleVi : d.titleEn;
+        b.addEventListener('click', () => runDemoTrack(d.id));
+        demoList.appendChild(b);
+      });
+    }
+
+    const statusEl = $('analyzer-audio-status');
+    if (statusEl) {
+      statusEl.textContent = state.analyzerStatusText || t('anStatusIdle');
+    }
+
+    if (sub === 'audio') {
+      renderAnalyzerAudioResults();
+    } else if (sub === 'mic') {
+      renderAnalyzerMic();
+    } else {
+      renderAnalyzerText();
+    }
+  }
+
+  // ==================== TAB 3: MUSIC THEORY STUDIO (NHẠC LÝ) ====================
+  function renderTheoryCof() {
+    const rootSel = $('th-root-select');
+    if (rootSel && rootSel.options.length === 0) {
+      Data.NOTE_NAMES_SHARP.forEach((n, pc) => {
+        const opt = document.createElement('option');
+        opt.value = String(pc);
+        const flat = Data.NOTE_NAMES_FLAT[pc];
+        opt.textContent = flat !== n ? `${n} / ${flat}` : n;
+        rootSel.appendChild(opt);
+      });
+    }
+    if (rootSel) rootSel.value = String(state.theoryRoot);
+
+    const majBtn = $('th-mode-major');
+    const minBtn = $('th-mode-minor');
+    if (majBtn) majBtn.classList.toggle('is-selected', state.theoryMode !== 'minor');
+    if (minBtn) minBtn.classList.toggle('is-selected', state.theoryMode === 'minor');
+
+    const cofHost = $('th-cof-svg-host');
+    if (cofHost) {
+      cofHost.innerHTML = SVG.renderCircleOfFifthsSVG(Data.CIRCLE_OF_FIFTHS, state.theoryRoot, state.theoryMode);
+      cofHost.querySelectorAll('[data-cof-root]').forEach((el) => {
+        const selectWedge = () => {
+          state.theoryRoot = Number(el.getAttribute('data-cof-root'));
+          state.theoryMode = el.getAttribute('data-cof-mode') === 'minor' ? 'minor' : 'major';
+          state.theorySelectedChordIdx = 0;
+          renderTheoryCof();
+        };
+        el.addEventListener('click', selectWedge);
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectWedge();
+          }
+        });
+      });
+    }
+
+    const dia = Data.getKeyDiatonicChords(state.theoryRoot, state.theoryMode);
+    const cofEntry = Data.CIRCLE_OF_FIFTHS.find((e) =>
+      state.theoryMode === 'minor' ? e.minorPc === state.theoryRoot : e.majorPc === state.theoryRoot
+    );
+    const relPc = state.theoryMode === 'major' ? (state.theoryRoot + 9) % 12 : (state.theoryRoot + 3) % 12;
+    const relMode = state.theoryMode === 'major' ? 'minor' : 'major';
+
+    const titleEl = $('th-key-title');
+    if (titleEl) titleEl.textContent = formatKeyName(state.theoryRoot, state.theoryMode, dia.preferFlats);
+    const sigEl = $('th-key-sig');
+    if (sigEl) sigEl.textContent = cofEntry ? `${cofEntry.accidentals} (${cofEntry.accidentalNotes})` : '0';
+    const relEl = $('th-key-rel');
+    if (relEl) relEl.textContent = formatKeyName(relPc, relMode, dia.preferFlats);
+    const formEl = $('th-key-formula');
+    if (formEl) formEl.textContent = state.theoryMode === 'minor' ? '1 – ½ – 1 – 1 – ½ – 1 – 1' : '1 – 1 – ½ – 1 – 1 – 1 – ½';
+
+    const notesRow = $('th-key-notes-row');
+    if (notesRow) {
+      notesRow.innerHTML = '';
+      dia.scaleNotes.forEach((n, idx) => {
+        const b = document.createElement('span');
+        b.className = `fc-badge${idx === 0 ? ' fc-badge-primary' : ''}`;
+        b.textContent = state.lang === 'vi' && I18n ? `${idx + 1}. ${n} (${I18n.formatNoteVi(n)})` : `${idx + 1}. ${n}`;
+        notesRow.appendChild(b);
+      });
+    }
+
+    const cardsList = dia.chords.slice();
+    if (dia.harmonicV7) cardsList.push(dia.harmonicV7);
+
+    const grid = $('th-diatonic-grid');
+    if (grid) {
+      grid.innerHTML = '';
+      cardsList.forEach((dc, idx) => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.id = `th-dia-card-${idx}`;
+        card.className = `fc-diatonic-card${state.theorySelectedChordIdx === idx ? ' is-selected' : ''}`;
+
+        const rom = document.createElement('span');
+        rom.className = `fc-badge ${getFnBadgeClass(dc.harmonicFunction)}`;
+        rom.textContent = `${dc.roman} · ${formatFunctionLabel(dc.harmonicFunction)}`;
+
+        const sym = document.createElement('strong');
+        sym.style.fontSize = '18px';
+        sym.textContent = dc.symbol;
+
+        const notesTxt = document.createElement('span');
+        notesTxt.className = 'fc-muted fc-mono';
+        notesTxt.style.fontSize = '12px';
+        notesTxt.textContent = dc.notes.join('–');
+
+        card.appendChild(rom);
+        card.appendChild(sym);
+        card.appendChild(notesTxt);
+        card.addEventListener('click', () => {
+          state.theorySelectedChordIdx = idx;
+          const ch = Data.resolveChordForSymbol(dc.symbol);
+          audio.strumChord(ch.voicings[0].frets, Data.TUNINGS[state.tuningId].midi, { direction: 'down' });
+          renderTheoryCof();
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    const v7Hint = $('th-harmonic-v7-hint');
+    if (v7Hint) v7Hint.classList.toggle('fc-hidden', state.theoryMode !== 'minor');
+
+    const selChord = cardsList[Math.min(state.theorySelectedChordIdx, cardsList.length - 1)] || cardsList[0];
+    if (selChord) {
+      const resolved = Data.resolveChordForSymbol(selChord.symbol);
+      const symEl = $('th-diag-preview-sym');
+      const infoEl = $('th-diag-preview-info');
+      const hostEl = $('th-diag-preview-host');
+      if (symEl) symEl.textContent = `${selChord.symbol} (${selChord.roman})`;
+      if (infoEl) infoEl.textContent = `${formatFunctionLabel(selChord.harmonicFunction)} · ${selChord.notes.join(' – ')}`;
+      if (hostEl) {
+        hostEl.innerHTML = SVG.renderChordDiagramSVG(resolved.voicings[0], {
+          leftHanded: state.leftHanded,
+          compact: true,
+          stringLabels: Data.TUNINGS[state.tuningId].labels
+        });
+      }
+    }
+  }
+
+  function renderTheoryBuilder() {
+    const rSel = $('th-bld-root-select');
+    if (rSel && rSel.options.length === 0) {
+      Data.NOTE_NAMES_SHARP.forEach((n, pc) => {
+        const opt = document.createElement('option');
+        opt.value = String(pc);
+        const flat = Data.NOTE_NAMES_FLAT[pc];
+        opt.textContent = flat !== n ? `${n} / ${flat}` : n;
+        rSel.appendChild(opt);
+      });
+    }
+    if (rSel) rSel.value = String(state.theoryBuilderRoot);
+
+    const qSel = $('th-bld-quality-select');
+    if (qSel) {
+      qSel.innerHTML = '';
+      Data.CHORD_FORMULAS.forEach((cf) => {
+        const opt = document.createElement('option');
+        opt.value = cf.id;
+        opt.textContent = state.lang === 'vi' ? `${cf.vi} (${cf.formula})` : `${cf.en} (${cf.formula})`;
+        qSel.appendChild(opt);
+      });
+      qSel.value = state.theoryBuilderQuality;
+    }
+
+    const formulaObj = Data.CHORD_FORMULAS.find((f) => f.id === state.theoryBuilderQuality) || Data.CHORD_FORMULAS[0];
+    const preferFlats = [1, 3, 5, 8, 10].includes(state.theoryBuilderRoot);
+    const rootName = Data.getNoteName(state.theoryBuilderRoot, preferFlats);
+    const symbol = rootName + formulaObj.suffix;
+    const resolved = Data.resolveChordForSymbol(symbol);
+    const notesList = formulaObj.intervals.map((iv) => Data.getNoteName((state.theoryBuilderRoot + iv) % 12, preferFlats));
+
+    const symEl = $('th-bld-symbol');
+    if (symEl) symEl.textContent = symbol;
+    const fEl = $('th-bld-formula');
+    if (fEl) fEl.textContent = formulaObj.formula;
+    const nEl = $('th-bld-notes');
+    if (nEl) {
+      const disp = state.lang === 'vi' && I18n ? notesList.map((n) => `${n}(${I18n.formatNoteVi(n)})`).join(' – ') : notesList.join(' – ');
+      nEl.textContent = disp;
+    }
+    const mEl = $('th-bld-mood');
+    if (mEl) mEl.textContent = state.lang === 'vi' ? `${formulaObj.vi}: ${formulaObj.moodVi}` : `${formulaObj.en}: ${formulaObj.moodEn}`;
+
+    const diagHost = $('th-bld-diag-host');
+    if (diagHost) {
+      diagHost.innerHTML = SVG.renderChordDiagramSVG(resolved.voicings[0], {
+        leftHanded: state.leftHanded,
+        stringLabels: Data.TUNINGS[state.tuningId].labels
+      });
+    }
+
+    const intGrid = $('th-intervals-grid');
+    if (intGrid) {
+      intGrid.innerHTML = '';
+      Data.INTERVALS_TABLE.forEach((iv) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = `th-interval-${iv.semitones}`;
+        btn.className = `fc-interval-btn${state.theorySelectedInterval === iv.semitones ? ' is-selected' : ''}`;
+
+        const top = document.createElement('div');
+        top.className = 'fc-flex-between';
+        top.style.width = '100%';
+        const title = document.createElement('strong');
+        title.textContent = `${iv.short} · ${state.lang === 'vi' ? iv.vi : iv.en}`;
+        const semi = document.createElement('span');
+        semi.className = 'fc-badge fc-mono';
+        semi.textContent = `${iv.semitones} st`;
+        top.appendChild(title);
+        top.appendChild(semi);
+
+        const ex = document.createElement('span');
+        ex.className = 'fc-muted';
+        ex.style.fontSize = '12px';
+        ex.textContent = state.lang === 'vi' ? iv.exampleVi : iv.exampleEn;
+
+        const tip = document.createElement('span');
+        tip.style.fontSize = '12px';
+        tip.style.color = 'var(--primary)';
+        tip.textContent = state.lang === 'vi' ? iv.fretTipVi : iv.fretTipEn;
+
+        btn.appendChild(top);
+        btn.appendChild(ex);
+        btn.appendChild(tip);
+        btn.addEventListener('click', () => {
+          state.theorySelectedInterval = iv.semitones;
+          const baseMidi = 48 + state.theoryBuilderRoot; // C3..B3
+          const ctx = audio.ensureContext();
+          const now = ctx ? ctx.currentTime : 0;
+          audio.pluckNote(baseMidi, { time: now, gain: 0.72 });
+          audio.pluckNote(baseMidi + iv.semitones, { time: now + 0.36, gain: 0.72 });
+          renderTheoryBuilder();
+        });
+        intGrid.appendChild(btn);
+      });
+    }
+  }
+
+  function renderTheoryCapo() {
+    const kSel = $('th-capo-key-select');
+    if (kSel && kSel.options.length === 0) {
+      Data.NOTE_NAMES_SHARP.forEach((n, pc) => {
+        const opt = document.createElement('option');
+        opt.value = String(pc);
+        const flat = Data.NOTE_NAMES_FLAT[pc];
+        opt.textContent = flat !== n ? `${n} / ${flat}` : n;
+        kSel.appendChild(opt);
+      });
+    }
+    if (kSel) kSel.value = String(state.theoryCapoRoot);
+
+    const mSel = $('th-capo-mode-select');
+    if (mSel) mSel.value = state.theoryCapoMode;
+
+    const dia = Data.getKeyDiatonicChords(state.theoryCapoRoot, state.theoryCapoMode);
+    const coreChords = [dia.chords[0].symbol, dia.chords[3].symbol, dia.chords[4].symbol, dia.chords[5].symbol];
+    const capoSugs = Analyzer ? Analyzer.suggestCapoPositions(coreChords, state.theoryCapoRoot, state.theoryCapoMode) : [];
+
+    const capoGrid = $('th-capo-results-grid');
+    if (capoGrid) {
+      capoGrid.innerHTML = '';
+      capoSugs.forEach((cp, idx) => {
+        const card = document.createElement('div');
+        card.className = 'fc-surface-inset';
+        card.style.display = 'flex';
+        card.style.flexDirection = 'column';
+        card.style.gap = '6px';
+        if (idx === 0) card.style.borderColor = 'var(--success)';
+
+        const hdr = document.createElement('div');
+        hdr.className = 'fc-flex-between';
+        const tEl = document.createElement('strong');
+        tEl.textContent = cp.capo === 0 ? 'Capo 0' : `Capo ${cp.capo}`;
+        const badge = document.createElement('span');
+        badge.className = `fc-badge${idx === 0 ? ' fc-badge-success' : ''}`;
+        badge.textContent = `${state.lang === 'vi' ? 'Bộ' : 'Key'} ${cp.shapeKeySymbol}`;
+        hdr.appendChild(tEl);
+        hdr.appendChild(badge);
+
+        const chLine = document.createElement('div');
+        chLine.className = 'fc-mono';
+        chLine.style.fontSize = '13px';
+        chLine.textContent = cp.shapeChords.join(' – ');
+
+        const jamBtn = document.createElement('button');
+        jamBtn.type = 'button';
+        jamBtn.className = 'fc-btn fc-btn-sm';
+        jamBtn.textContent = state.lang === 'vi' ? 'Đệm Bộ Này' : 'Jam Shapes';
+        jamBtn.addEventListener('click', () => {
+          stopAllClocks();
+          state.jamChords = cp.shapeChords.map((s) => Data.resolveChordForSymbol(s).id);
+          state.jamCapo = cp.capo;
+          state.jamActiveBar = 0;
+          switchTab('jam');
+        });
+
+        card.appendChild(hdr);
+        card.appendChild(chLine);
+        card.appendChild(jamBtn);
+        capoGrid.appendChild(card);
+      });
+    }
+
+    const progGrid = $('th-progressions-grid');
+    if (progGrid) {
+      progGrid.innerHTML = '';
+      Data.THEORY_PROGRESSIONS.forEach((tp) => {
+        const keyDia = Data.getKeyDiatonicChords(tp.defaultRootPc, tp.mode);
+        const romanMap = {};
+        keyDia.chords.forEach((c) => {
+          romanMap[c.roman] = c.symbol;
+        });
+        if (keyDia.harmonicV7) romanMap['V7'] = keyDia.harmonicV7.symbol;
+        const resolvedChords = tp.romans.map((r) => romanMap[r] || keyDia.chords[0].symbol);
+
+        const card = document.createElement('div');
+        card.className = 'fc-surface-inset';
+        card.style.display = 'flex';
+        card.style.flexDirection = 'column';
+        card.style.gap = '8px';
+
+        const title = document.createElement('strong');
+        title.textContent = state.lang === 'vi' ? tp.nameVi : tp.nameEn;
+
+        const desc = document.createElement('p');
+        desc.className = 'fc-muted';
+        desc.style.margin = '0';
+        desc.textContent = state.lang === 'vi' ? tp.descVi : tp.descEn;
+
+        const chordBadge = document.createElement('div');
+        chordBadge.className = 'fc-mono';
+        chordBadge.style.fontSize = '13px';
+        chordBadge.style.color = 'var(--primary)';
+        chordBadge.textContent = resolvedChords.join(' – ');
+
+        const btnRow = document.createElement('div');
+        btnRow.className = 'fc-flex-row';
+
+        const playBtn = document.createElement('button');
+        playBtn.type = 'button';
+        playBtn.className = 'fc-btn fc-btn-sm';
+        playBtn.textContent = state.lang === 'vi' ? 'Nghe Thử' : 'Preview';
+        playBtn.addEventListener('click', () => {
+          const ctx = audio.ensureContext();
+          const now = ctx ? ctx.currentTime : 0;
+          const tuning = Data.TUNINGS[state.tuningId];
+          resolvedChords.slice(0, 4).forEach((sym, i) => {
+            const ch = Data.resolveChordForSymbol(sym);
+            audio.strumChord(ch.voicings[0].frets, tuning.midi, { time: now + i * 0.72, direction: 'down', gain: 0.65 });
+          });
+        });
+
+        const jamBtn = document.createElement('button');
+        jamBtn.type = 'button';
+        jamBtn.className = 'fc-btn fc-btn-sm fc-btn-primary';
+        jamBtn.textContent = t('anSendJam');
+        jamBtn.addEventListener('click', () => sendSongToJam(resolvedChords, tp.defaultRootPc, tp.mode, tp.bpm));
+
+        btnRow.appendChild(playBtn);
+        btnRow.appendChild(jamBtn);
+
+        card.appendChild(title);
+        card.appendChild(desc);
+        card.appendChild(chordBadge);
+        card.appendChild(btnRow);
+        progGrid.appendChild(card);
+      });
+    }
+  }
+
+  function renderTheoryGuides() {
+    const grid = $('th-guides-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    Data.THEORY_GUIDES.forEach((g) => {
+      const card = document.createElement('article');
+      card.className = 'fc-card';
+      card.style.display = 'flex';
+      card.style.flexDirection = 'column';
+      card.style.gap = '10px';
+
+      const h3 = document.createElement('h3');
+      h3.className = 'fc-section-title';
+      h3.style.margin = '0';
+      h3.style.color = 'var(--primary)';
+      h3.textContent = state.lang === 'vi' ? g.titleVi : g.titleEn;
+
+      const sum = document.createElement('p');
+      sum.style.margin = '0';
+      sum.textContent = state.lang === 'vi' ? g.summaryVi : g.summaryEn;
+
+      const ul = document.createElement('ul');
+      ul.style.margin = '0';
+      ul.style.paddingLeft = '18px';
+      ul.style.fontSize = '13px';
+      const bullets = state.lang === 'vi' ? g.bulletsVi : g.bulletsEn;
+      bullets.forEach((b) => {
+        const li = document.createElement('li');
+        li.style.marginBottom = '5px';
+        li.textContent = b;
+        ul.appendChild(li);
+      });
+
+      card.appendChild(h3);
+      card.appendChild(sum);
+      card.appendChild(ul);
+      grid.appendChild(card);
+    });
+  }
+
+  function renderTheoryTab() {
+    const sub = state.theorySubMode;
+    ['cof', 'builder', 'capo', 'guides'].forEach((m) => {
+      const btn = $(`th-sub-${m}`);
+      const view = $(`theory-${m}-view`);
+      if (btn) btn.classList.toggle('is-selected', sub === m);
+      if (view) view.classList.toggle('fc-hidden', sub !== m);
+    });
+
+    if (sub === 'cof') renderTheoryCof();
+    else if (sub === 'builder') renderTheoryBuilder();
+    else if (sub === 'capo') renderTheoryCapo();
+    else renderTheoryGuides();
   }
 
   // ==================== EVENT BINDINGS ====================
   function bindEvents() {
     // Global header
+    const langBtn = $('global-lang-btn');
+    if (langBtn) {
+      langBtn.addEventListener('click', () => {
+        state.lang = state.lang === 'vi' ? 'en' : 'vi';
+        persistState();
+        syncHeaderUI();
+        renderActiveTab();
+      });
+    }
+
     const toneSel = $('global-tone-select');
     if (toneSel) {
       toneSel.addEventListener('change', () => {
@@ -2110,7 +3564,7 @@
       const applyStandaloneTheme = () => {
         document.documentElement.classList.toggle('light', state.theme === 'light');
         document.documentElement.classList.toggle('dark', state.theme !== 'light');
-        themeBtn.textContent = state.theme === 'light' ? 'Dark Mode' : 'Light Mode';
+        themeBtn.textContent = state.theme === 'light' ? t('btnDarkMode') : t('btnLightMode');
       };
       applyStandaloneTheme();
       themeBtn.addEventListener('click', () => {
@@ -2121,11 +3575,246 @@
       });
     }
 
-    // Tab switching
-    ['learn', 'chords', 'jam', 'fretboard', 'tuner', 'drills'].forEach((t) => {
-      const btn = $(`tab-btn-${t}`);
-      if (btn) btn.addEventListener('click', () => switchTab(t));
+    // Tab switching (8 tabs)
+    ['learn', 'analyzer', 'theory', 'chords', 'jam', 'fretboard', 'tuner', 'drills'].forEach((id) => {
+      const btn = $(`tab-btn-${id}`);
+      if (btn) btn.addEventListener('click', () => switchTab(id));
     });
+
+    // Analyzer controls
+    ['audio', 'mic', 'text'].forEach((m) => {
+      const b = $(`an-sub-${m}`);
+      if (b) {
+        b.addEventListener('click', () => {
+          if (m !== 'audio') pauseAnalyzerPlayback();
+          if (m !== 'mic' && state.analyzerMicActive && songListener) songListener.stop();
+          state.analyzerSubMode = m;
+          renderAnalyzerTab();
+        });
+      }
+    });
+
+    const fileInput = $('analyzer-file-input');
+    const chooseBtn = $('analyzer-choose-btn');
+    const dropzone = $('analyzer-dropzone');
+    if (chooseBtn && fileInput) {
+      chooseBtn.addEventListener('click', () => fileInput.click());
+    }
+    if (fileInput) {
+      fileInput.addEventListener('change', (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (f) handleAudioFileUpload(f);
+      });
+    }
+    if (dropzone) {
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('is-dragover');
+      });
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('is-dragover');
+      });
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('is-dragover');
+        const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) handleAudioFileUpload(f);
+      });
+    }
+
+    if ($('an-play-btn')) $('an-play-btn').addEventListener('click', startAnalyzerPlayback);
+    if ($('an-restart-btn')) {
+      $('an-restart-btn').addEventListener('click', () => {
+        seekAnalyzerTo(0);
+        if (!state.analyzerIsPlaying) startAnalyzerPlayback();
+      });
+    }
+    if ($('an-capo-select')) {
+      $('an-capo-select').addEventListener('change', (e) => {
+        state.analyzerCapo = Number(e.target.value) || 0;
+        renderAnalyzerAudioResults();
+      });
+    }
+    if ($('an-send-jam-btn')) {
+      $('an-send-jam-btn').addEventListener('click', () => {
+        const r = state.analyzerAudioRes;
+        if (!r) return;
+        const capo = Number(state.analyzerCapo) || 0;
+        const list = r.segments
+          .filter((s) => s.symbol !== 'N')
+          .map((s) => (capo > 0 ? Analyzer.transposeSingleChord(s.symbol, 12 - capo, r.key.preferFlats) : s.symbol));
+        sendSongToJam(list, r.key.rootPc, r.key.mode, r.bpm);
+        if (capo > 0) {
+          state.jamCapo = capo;
+          renderJamStage();
+        }
+      });
+    }
+    if ($('an-send-fb-btn')) {
+      $('an-send-fb-btn').addEventListener('click', () => {
+        const r = state.analyzerAudioRes;
+        if (r) sendKeyToFretboard(r.key.rootPc, r.key.mode);
+      });
+    }
+
+    if ($('an-mic-btn')) {
+      $('an-mic-btn').addEventListener('click', async () => {
+        if (!songListener) return;
+        if (state.analyzerMicActive) songListener.stop();
+        else await songListener.start();
+      });
+    }
+    if ($('an-mic-reset-btn')) {
+      $('an-mic-reset-btn').addEventListener('click', () => {
+        if (songListener) songListener.resetHistory();
+        state.analyzerMicData = null;
+        renderAnalyzerMic();
+      });
+    }
+
+    if ($('analyzer-text-input')) {
+      $('analyzer-text-input').addEventListener('input', (e) => {
+        state.analyzerTextInput = e.target.value;
+      });
+    }
+    if ($('an-text-analyze-btn')) {
+      $('an-text-analyze-btn').addEventListener('click', () => {
+        analyzeCurrentChordText();
+        renderAnalyzerText();
+      });
+    }
+    if ($('an-tr-down-btn')) {
+      $('an-tr-down-btn').addEventListener('click', () => {
+        state.analyzerTextTranspose -= 1;
+        analyzeCurrentChordText();
+        renderAnalyzerText();
+      });
+    }
+    if ($('an-tr-up-btn')) {
+      $('an-tr-up-btn').addEventListener('click', () => {
+        state.analyzerTextTranspose += 1;
+        analyzeCurrentChordText();
+        renderAnalyzerText();
+      });
+    }
+    if ($('an-tr-reset-btn')) {
+      $('an-tr-reset-btn').addEventListener('click', () => {
+        state.analyzerTextTranspose = 0;
+        analyzeCurrentChordText();
+        renderAnalyzerText();
+      });
+    }
+    if ($('an-text-copy-btn')) {
+      $('an-text-copy-btn').addEventListener('click', async () => {
+        const preview = $('an-txt-preview');
+        const txt = preview ? preview.textContent : state.analyzerTextInput;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(txt);
+          }
+        } catch (_) {}
+        const btn = $('an-text-copy-btn');
+        if (btn) {
+          btn.textContent = t('anTextCopied');
+          setTimeout(() => {
+            btn.textContent = t('anTextCopy');
+          }, 1400);
+        }
+      });
+    }
+    if ($('an-txt-send-jam-btn')) {
+      $('an-txt-send-jam-btn').addEventListener('click', () => {
+        const r = state.analyzerTextRes;
+        if (!r || !r.ok) return;
+        sendSongToJam(r.analyzedChords.map((c) => c.symbol), r.key.rootPc, r.key.mode, 90);
+      });
+    }
+    if ($('an-txt-send-fb-btn')) {
+      $('an-txt-send-fb-btn').addEventListener('click', () => {
+        const r = state.analyzerTextRes;
+        if (r && r.ok) sendKeyToFretboard(r.key.rootPc, r.key.mode);
+      });
+    }
+
+    // Music Theory controls
+    ['cof', 'builder', 'capo', 'guides'].forEach((m) => {
+      const b = $(`th-sub-${m}`);
+      if (b) {
+        b.addEventListener('click', () => {
+          state.theorySubMode = m;
+          renderTheoryTab();
+        });
+      }
+    });
+    if ($('th-root-select')) {
+      $('th-root-select').addEventListener('change', (e) => {
+        state.theoryRoot = Number(e.target.value);
+        state.theorySelectedChordIdx = 0;
+        renderTheoryCof();
+      });
+    }
+    if ($('th-mode-major')) {
+      $('th-mode-major').addEventListener('click', () => {
+        state.theoryMode = 'major';
+        state.theorySelectedChordIdx = 0;
+        renderTheoryCof();
+      });
+    }
+    if ($('th-mode-minor')) {
+      $('th-mode-minor').addEventListener('click', () => {
+        state.theoryMode = 'minor';
+        state.theorySelectedChordIdx = 0;
+        renderTheoryCof();
+      });
+    }
+    if ($('th-jam-key-btn')) {
+      $('th-jam-key-btn').addEventListener('click', () => {
+        const dia = Data.getKeyDiatonicChords(state.theoryRoot, state.theoryMode);
+        const prog =
+          state.theoryMode === 'minor'
+            ? [dia.chords[0].symbol, dia.chords[5].symbol, dia.chords[2].symbol, dia.chords[6].symbol]
+            : [dia.chords[0].symbol, dia.chords[4].symbol, dia.chords[5].symbol, dia.chords[3].symbol];
+        sendSongToJam(prog, state.theoryRoot, state.theoryMode, 92);
+      });
+    }
+    if ($('th-fb-key-btn')) {
+      $('th-fb-key-btn').addEventListener('click', () => sendKeyToFretboard(state.theoryRoot, state.theoryMode));
+    }
+
+    if ($('th-bld-root-select')) {
+      $('th-bld-root-select').addEventListener('change', (e) => {
+        state.theoryBuilderRoot = Number(e.target.value);
+        renderTheoryBuilder();
+      });
+    }
+    if ($('th-bld-quality-select')) {
+      $('th-bld-quality-select').addEventListener('change', (e) => {
+        state.theoryBuilderQuality = e.target.value;
+        renderTheoryBuilder();
+      });
+    }
+    const playBuilderChord = (direction) => {
+      const formulaObj = Data.CHORD_FORMULAS.find((f) => f.id === state.theoryBuilderQuality) || Data.CHORD_FORMULAS[0];
+      const preferFlats = [1, 3, 5, 8, 10].includes(state.theoryBuilderRoot);
+      const sym = Data.getNoteName(state.theoryBuilderRoot, preferFlats) + formulaObj.suffix;
+      const ch = Data.resolveChordForSymbol(sym);
+      audio.strumChord(ch.voicings[0].frets, Data.TUNINGS[state.tuningId].midi, { direction });
+    };
+    if ($('th-bld-strum-btn')) $('th-bld-strum-btn').addEventListener('click', () => playBuilderChord('down'));
+    if ($('th-bld-arp-btn')) $('th-bld-arp-btn').addEventListener('click', () => playBuilderChord('arpeggio'));
+
+    if ($('th-capo-key-select')) {
+      $('th-capo-key-select').addEventListener('change', (e) => {
+        state.theoryCapoRoot = Number(e.target.value);
+        renderTheoryCapo();
+      });
+    }
+    if ($('th-capo-mode-select')) {
+      $('th-capo-mode-select').addEventListener('change', (e) => {
+        state.theoryCapoMode = e.target.value;
+        renderTheoryCapo();
+      });
+    }
 
     // Learn routine controls
     const rSel = $('routine-select');
@@ -2453,6 +4142,12 @@
         renderDrillsTab();
       });
     }
+    if ($('drills-sub-theory')) {
+      $('drills-sub-theory').addEventListener('click', () => {
+        state.drillsSubMode = 'theory';
+        renderDrillsTab();
+      });
+    }
     if ($('quiz-scope-select')) {
       $('quiz-scope-select').addEventListener('change', (e) => {
         state.quizScope = e.target.value;
@@ -2482,6 +4177,15 @@
     if ($('ear-play-secondary-btn')) $('ear-play-secondary-btn').addEventListener('click', () => playEarPrompt('secondary'));
     if ($('ear-next-btn')) $('ear-next-btn').addEventListener('click', () => nextEarQuestion(true));
 
+    if ($('tq-mode-select')) {
+      $('tq-mode-select').addEventListener('change', (e) => {
+        state.tqMode = e.target.value;
+        nextTheoryQuizQuestion(false);
+      });
+    }
+    if ($('tq-play-btn')) $('tq-play-btn').addEventListener('click', playTheoryQuizPrompt);
+    if ($('tq-next-btn')) $('tq-next-btn').addEventListener('click', () => nextTheoryQuizQuestion(true));
+
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       const tag = document.activeElement ? document.activeElement.tagName : '';
@@ -2491,6 +4195,9 @@
         if (state.activeTab === 'jam') {
           e.preventDefault();
           toggleJamPlayback();
+        } else if (state.activeTab === 'analyzer' && state.analyzerSubMode === 'audio' && state.analyzerAudioBuffer) {
+          e.preventDefault();
+          startAnalyzerPlayback();
         } else if (state.activeTab === 'tuner') {
           e.preventDefault();
           toggleMetronome();

@@ -554,11 +554,287 @@
     return parts.join('');
   }
 
+  /**
+   * Renders an interactive 12-wedge Circle of Fifths SVG (Outer Major + Inner Relative Minor).
+   * Highlights the active key and its 6-chord diatonic neighborhood (IV, I, V + ii, vi, iii).
+   */
+  function renderCircleOfFifthsSVG(entries, activeRootPc, activeMode) {
+    const list = Array.isArray(entries) && entries.length === 12 ? entries : [];
+    const width = 380;
+    const height = 380;
+    const cx = 190;
+    const cy = 190;
+
+    const rOuterMax = 178;
+    const rOuterMin = 114;
+    const rInnerMax = 110;
+    const rInnerMin = 62;
+
+    const activePos = list.findIndex((e) =>
+      activeMode === 'minor' ? e.minorPc === activeRootPc : e.majorPc === activeRootPc
+    );
+    const neighborSet = new Set();
+    if (activePos >= 0) {
+      neighborSet.add((activePos + 11) % 12);
+      neighborSet.add(activePos);
+      neighborSet.add((activePos + 1) % 12);
+    }
+
+    function polar(deg, r) {
+      const rad = ((deg - 90) * Math.PI) / 180;
+      return {
+        x: cx + r * Math.cos(rad),
+        y: cy + r * Math.sin(rad)
+      };
+    }
+
+    function sectorPath(degA, degB, rIn, rOut) {
+      const p1 = polar(degA, rOut);
+      const p2 = polar(degB, rOut);
+      const p3 = polar(degB, rIn);
+      const p4 = polar(degA, rIn);
+      return [
+        `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`,
+        `A ${rOut} ${rOut} 0 0 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`,
+        `L ${p3.x.toFixed(2)} ${p3.y.toFixed(2)}`,
+        `A ${rIn} ${rIn} 0 0 0 ${p4.x.toFixed(2)} ${p4.y.toFixed(2)}`,
+        'Z'
+      ].join(' ');
+    }
+
+    const parts = [];
+    parts.push(`<svg class="fc-cof-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Interactive Circle of Fifths">`);
+
+    list.forEach((item, idx) => {
+      const centerDeg = idx * 30;
+      const degStart = centerDeg - 14.4;
+      const degEnd = centerDeg + 14.4;
+      const isNeighbor = neighborSet.has(idx);
+      const isActiveMajor = activeMode !== 'minor' && item.majorPc === activeRootPc;
+      const isActiveMinor = activeMode === 'minor' && item.minorPc === activeRootPc;
+
+      // Outer Major Wedge
+      const outerFill = isActiveMajor
+        ? 'var(--primary)'
+        : isNeighbor
+        ? 'var(--accent)'
+        : 'var(--content)';
+      const outerStroke = isActiveMajor
+        ? 'var(--primary)'
+        : isNeighbor
+        ? 'var(--primary)'
+        : 'var(--border)';
+      const outerText = isActiveMajor ? 'var(--primary-foreground)' : 'var(--foreground)';
+
+      parts.push(
+        `<path d="${sectorPath(degStart, degEnd, rOuterMin, rOuterMax)}" fill="${outerFill}" stroke="${outerStroke}" stroke-width="${isNeighbor ? 1.8 : 1.2}" class="fc-cof-wedge" data-cof-root="${item.majorPc}" data-cof-mode="major" role="button" tabindex="0" aria-label="${escapeXml(item.majorLabel)} Major" />`
+      );
+      const posOuter = polar(centerDeg, (rOuterMin + rOuterMax) / 2);
+      parts.push(
+        `<text x="${posOuter.x.toFixed(1)}" y="${(posOuter.y + 5).toFixed(1)}" text-anchor="middle" font-size="14" font-weight="800" fill="${outerText}" style="pointer-events:none;">${escapeXml(item.majorLabel)}</text>`
+      );
+
+      // Inner Relative Minor Wedge
+      const innerFill = isActiveMinor
+        ? 'var(--primary)'
+        : isNeighbor
+        ? 'var(--secondary)'
+        : 'var(--card)';
+      const innerStroke = isActiveMinor
+        ? 'var(--primary)'
+        : isNeighbor
+        ? 'var(--chart-2)'
+        : 'var(--border)';
+      const innerText = isActiveMinor ? 'var(--primary-foreground)' : 'var(--foreground)';
+
+      parts.push(
+        `<path d="${sectorPath(degStart, degEnd, rInnerMin, rInnerMax)}" fill="${innerFill}" stroke="${innerStroke}" stroke-width="${isNeighbor ? 1.6 : 1.1}" class="fc-cof-wedge" data-cof-root="${item.minorPc}" data-cof-mode="minor" role="button" tabindex="0" aria-label="${escapeXml(item.minorLabel)} Minor" />`
+      );
+      const posInner = polar(centerDeg, (rInnerMin + rInnerMax) / 2);
+      parts.push(
+        `<text x="${posInner.x.toFixed(1)}" y="${(posInner.y + 4).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="${innerText}" style="pointer-events:none;">${escapeXml(item.minorLabel)}</text>`
+      );
+    });
+
+    // Center Summary Medallion
+    const activeItem = activePos >= 0 ? list[activePos] : list[0];
+    const centerTitle = activeItem
+      ? activeMode === 'minor'
+        ? activeItem.minorLabel
+        : activeItem.majorLabel
+      : 'C';
+    const centerPair = activeItem
+      ? activeMode === 'minor'
+        ? `↔ ${activeItem.majorLabel}`
+        : `↔ ${activeItem.minorLabel}`
+      : '↔ Am';
+    const centerSig = activeItem ? activeItem.accidentals : '0';
+
+    parts.push(`<circle cx="${cx}" cy="${cy}" r="56" fill="var(--card)" stroke="var(--primary)" stroke-width="2.2" />`);
+    parts.push(
+      `<text x="${cx}" y="${cy - 8}" text-anchor="middle" font-size="22" font-weight="800" fill="var(--foreground)">${escapeXml(centerTitle)}</text>`
+    );
+    parts.push(
+      `<text x="${cx}" y="${cy + 12}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--muted-foreground)">${escapeXml(centerPair)}</text>`
+    );
+    parts.push(
+      `<text x="${cx}" y="${cy + 30}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--primary)">${escapeXml(centerSig)}</text>`
+    );
+
+    parts.push('</svg>');
+    return parts.join('');
+  }
+
+  /**
+   * Renders a 12-pitch-class Chromagram SVG bar chart (C through B).
+   */
+  function renderChromagramSVG(chroma12, bassChroma12, highlightPcs) {
+    const labels = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+    const chroma = chroma12 && chroma12.length === 12 ? chroma12 : new Array(12).fill(0);
+    const bass = bassChroma12 && bassChroma12.length === 12 ? bassChroma12 : null;
+    const hlSet = highlightPcs instanceof Set ? highlightPcs : new Set();
+
+    const width = 480;
+    const height = 148;
+    const padX = 12;
+    const topY = 14;
+    const barBottom = 116;
+    const maxH = barBottom - topY;
+    const gap = 6;
+    const barW = (width - padX * 2 - gap * 11) / 12;
+
+    let maxVal = 0.25;
+    for (let i = 0; i < 12; i += 1) {
+      if (chroma[i] > maxVal) maxVal = chroma[i];
+    }
+
+    const parts = [];
+    parts.push(`<svg class="fc-chroma-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="12-note Chromagram">`);
+    parts.push(`<line x1="${padX}" y1="${barBottom}" x2="${width - padX}" y2="${barBottom}" stroke="var(--border)" stroke-width="1.2" />`);
+
+    for (let pc = 0; pc < 12; pc += 1) {
+      const x = padX + pc * (barW + gap);
+      const norm = Math.max(0, Math.min(1, chroma[pc] / maxVal));
+      const h = Math.max(4, norm * maxH);
+      const y = barBottom - h;
+      const isHighlighted = hlSet.has(pc);
+      const fill = isHighlighted ? 'var(--primary)' : 'var(--secondary)';
+      const stroke = isHighlighted ? 'var(--primary)' : 'var(--border)';
+
+      parts.push(
+        `<rect x="${x.toFixed(1)}" y="${topY}" width="${barW.toFixed(1)}" height="${maxH}" rx="4" fill="var(--content)" />`
+      );
+      parts.push(
+        `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="1" />`
+      );
+
+      if (bass && bass[pc] > 0.35) {
+        parts.push(
+          `<circle cx="${(x + barW / 2).toFixed(1)}" cy="${barBottom - 6}" r="3.5" fill="var(--chart-2)" />`
+        );
+      }
+
+      parts.push(
+        `<text x="${(x + barW / 2).toFixed(1)}" y="${barBottom + 18}" text-anchor="middle" font-size="12" font-weight="${isHighlighted ? '800' : '600'}" fill="${isHighlighted ? 'var(--primary)' : 'var(--muted-foreground)'}">${labels[pc]}</text>`
+      );
+    }
+
+    parts.push('</svg>');
+    return parts.join('');
+  }
+
+  /**
+   * Renders an audio waveform + synchronized chord timeline with playhead & click-to-seek.
+   */
+  function renderWaveformTimelineSVG(peaks, segments, durationSec, currentTimeSec) {
+    const pkList = peaks && peaks.length ? peaks : new Array(100).fill(0.12);
+    const segs = Array.isArray(segments) ? segments : [];
+    const dur = Math.max(0.1, Number(durationSec) || 1);
+    const cur = Math.max(0, Math.min(dur, Number(currentTimeSec) || 0));
+
+    const width = 760;
+    const height = 148;
+    const padX = 10;
+    const plotW = width - padX * 2;
+    const waveTop = 10;
+    const waveBottom = 90;
+    const waveMid = (waveTop + waveBottom) / 2;
+    const waveHalfH = (waveBottom - waveTop) / 2;
+
+    const parts = [];
+    parts.push(`<svg class="fc-waveform-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Audio waveform and chord timeline">`);
+    parts.push(`<rect x="${padX}" y="6" width="${plotW}" height="88" rx="6" fill="var(--content)" stroke="var(--border)" stroke-width="1" />`);
+
+    // Waveform amplitude bars
+    const barStep = plotW / pkList.length;
+    const barW = Math.max(1.5, barStep * 0.65);
+    const playheadX = padX + (cur / dur) * plotW;
+
+    for (let i = 0; i < pkList.length; i += 1) {
+      const bx = padX + i * barStep;
+      const amp = Math.max(0.06, Math.min(1, pkList[i]));
+      const h = amp * waveHalfH * 1.85;
+      const y = waveMid - h / 2;
+      const isPast = bx <= playheadX;
+      parts.push(
+        `<rect x="${bx.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${isPast ? 'var(--primary)' : 'var(--muted-foreground)'}" fill-opacity="${isPast ? '0.85' : '0.35'}" />`
+      );
+    }
+
+    // Chord blocks along bottom lane
+    const laneY = 102;
+    const laneH = 34;
+    segs.forEach((seg) => {
+      const x1 = padX + (seg.startSec / dur) * plotW;
+      const x2 = padX + (seg.endSec / dur) * plotW;
+      const w = Math.max(2, x2 - x1 - 2);
+      const isActive = cur >= seg.startSec && cur < seg.endSec;
+      const fill = isActive
+        ? 'var(--primary)'
+        : seg.symbol === 'N'
+        ? 'var(--content)'
+        : !seg.inKey
+        ? 'var(--secondary)'
+        : 'var(--card)';
+      const border = isActive
+        ? 'var(--primary)'
+        : !seg.inKey
+        ? 'var(--warning)'
+        : 'var(--border)';
+      const textCol = isActive ? 'var(--primary-foreground)' : 'var(--foreground)';
+
+      parts.push(
+        `<rect x="${x1.toFixed(1)}" y="${laneY}" width="${w.toFixed(1)}" height="${laneH}" rx="5" fill="${fill}" stroke="${border}" stroke-width="1.3" />`
+      );
+      if (w >= 28 && seg.symbol !== 'N') {
+        parts.push(
+          `<text x="${(x1 + w / 2).toFixed(1)}" y="${laneY + 21}" text-anchor="middle" font-size="12" font-weight="700" fill="${textCol}">${escapeXml(seg.symbol)}</text>`
+        );
+      }
+    });
+
+    // Playhead cursor line
+    parts.push(
+      `<line x1="${playheadX.toFixed(1)}" y1="6" x2="${playheadX.toFixed(1)}" y2="140" stroke="var(--warning)" stroke-width="2.4" stroke-linecap="round" />`
+    );
+
+    // Clickable seek hit area
+    parts.push(
+      `<rect x="${padX}" y="6" width="${plotW}" height="136" fill="transparent" style="cursor:pointer;" data-seek-target="1" />`
+    );
+
+    parts.push('</svg>');
+    return parts.join('');
+  }
+
   const exported = {
     renderChordDiagramSVG,
     renderFretboardSVG,
     renderTunerGaugeSVG,
-    renderStrumRailSVG
+    renderStrumRailSVG,
+    renderCircleOfFifthsSVG,
+    renderChromagramSVG,
+    renderWaveformTimelineSVG
   };
 
   if (typeof module !== 'undefined' && module.exports) {

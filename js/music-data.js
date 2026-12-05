@@ -943,6 +943,528 @@
           tip: 'Omit the high e string from open D Major for an AC/DC-style punchy power D.'
         }
       ]
+    },
+
+    // Additional Barre Chords (Full 12-Key Coverage)
+    {
+      id: 'C#',
+      symbol: 'C#',
+      name: 'C# / Db Major',
+      root: 1,
+      quality: 'Major',
+      intervals: [0, 4, 7],
+      category: 'barre',
+      difficulty: 3,
+      voicings: [
+        {
+          label: 'A-Shape Barre (Fret 4)',
+          frets: [-1, 4, 6, 6, 6, 4],
+          fingers: [0, 1, 2, 3, 4, 1],
+          barre: { fret: 4, fromString: 1, toString: 5, finger: 1 },
+          tip: 'Same A-shape barre as B moved up 2 frets.'
+        }
+      ]
+    },
+    {
+      id: 'Eb',
+      symbol: 'Eb',
+      name: 'Eb / D# Major',
+      root: 3,
+      quality: 'Major',
+      intervals: [0, 4, 7],
+      category: 'barre',
+      difficulty: 3,
+      voicings: [
+        {
+          label: 'A-Shape Barre (Fret 6)',
+          frets: [-1, 6, 8, 8, 8, 6],
+          fingers: [0, 1, 2, 3, 4, 1],
+          barre: { fret: 6, fromString: 1, toString: 5, finger: 1 },
+          tip: 'Tip: Capo 1 + D shape or Capo 3 + C shape makes Eb songs effortless!'
+        },
+        {
+          label: 'Easy 4-String (D-Shape +1)',
+          frets: [-1, -1, 1, 3, 4, 3],
+          fingers: [0, 0, 1, 2, 4, 3],
+          tip: 'Compact 4-string voicing when you only need upper strings.'
+        }
+      ]
+    },
+    {
+      id: 'F#',
+      symbol: 'F#',
+      name: 'F# / Gb Major',
+      root: 6,
+      quality: 'Major',
+      intervals: [0, 4, 7],
+      category: 'barre',
+      difficulty: 3,
+      voicings: [
+        {
+          label: 'E-Shape Barre (Fret 2)',
+          frets: [2, 4, 4, 3, 2, 2],
+          fingers: [1, 3, 4, 2, 1, 1],
+          barre: { fret: 2, fromString: 0, toString: 5, finger: 1 },
+          tip: 'Full F shape slid up 1 fret to fret 2.'
+        }
+      ]
+    },
+    {
+      id: 'Ab',
+      symbol: 'Ab',
+      name: 'Ab / G# Major',
+      root: 8,
+      quality: 'Major',
+      intervals: [0, 4, 7],
+      category: 'barre',
+      difficulty: 3,
+      voicings: [
+        {
+          label: 'E-Shape Barre (Fret 4)',
+          frets: [4, 6, 6, 5, 4, 4],
+          fingers: [1, 3, 4, 2, 1, 1],
+          barre: { fret: 4, fromString: 0, toString: 5, finger: 1 },
+          tip: 'Often played with Capo 1 using open G shapes.'
+        }
+      ]
+    },
+    {
+      id: 'Ebm',
+      symbol: 'Ebm',
+      name: 'Eb / D# Minor',
+      root: 3,
+      quality: 'Minor',
+      intervals: [0, 3, 7],
+      category: 'barre',
+      difficulty: 3,
+      voicings: [
+        {
+          label: 'A-Shape Minor (Fret 6)',
+          frets: [-1, 6, 8, 8, 7, 6],
+          fingers: [0, 1, 3, 4, 2, 1],
+          barre: { fret: 6, fromString: 1, toString: 5, finger: 1 },
+          tip: 'Relative minor of Gb/F# Major; or Capo 1 + Dm.'
+        },
+        {
+          label: 'Easy 4-String (Fret 1)',
+          frets: [-1, -1, 1, 3, 4, 2],
+          fingers: [0, 0, 1, 3, 4, 2],
+          tip: 'Compact 4-string Dm shape moved up 1 fret.'
+        }
+      ]
+    },
+    {
+      id: 'G#m',
+      symbol: 'G#m',
+      name: 'G# / Ab Minor',
+      root: 8,
+      quality: 'Minor',
+      intervals: [0, 3, 7],
+      category: 'barre',
+      difficulty: 3,
+      voicings: [
+        {
+          label: 'E-Shape Minor (Fret 4)',
+          frets: [4, 6, 6, 4, 4, 4],
+          fingers: [1, 3, 4, 1, 1, 1],
+          barre: { fret: 4, fromString: 0, toString: 5, finger: 1 },
+          tip: 'Common iii chord in E Major and vi chord in B Major.'
+        }
+      ]
+    },
+    {
+      id: 'Bbm',
+      symbol: 'Bbm',
+      name: 'Bb / A# Minor',
+      root: 10,
+      quality: 'Minor',
+      intervals: [0, 3, 7],
+      category: 'barre',
+      difficulty: 3,
+      voicings: [
+        {
+          label: 'A-Shape Minor (Fret 1)',
+          frets: [-1, 1, 3, 3, 2, 1],
+          fingers: [0, 1, 3, 4, 2, 1],
+          barre: { fret: 1, fromString: 1, toString: 5, finger: 1 },
+          tip: 'One fret lower than Bm; or Capo 1 + Am.'
+        }
+      ]
+    },
+
+    // Diminished Chords (Diatonic vii° / ii°)
+    {
+      id: 'Bdim',
+      symbol: 'Bdim',
+      name: 'B Diminished',
+      root: 11,
+      quality: 'Diminished',
+      intervals: [0, 3, 6],
+      category: 'dim',
+      difficulty: 2,
+      voicings: [
+        {
+          label: '4-String Standard',
+          frets: [-1, 2, 3, 4, 3, -1],
+          fingers: [0, 1, 2, 4, 3, 0],
+          tip: 'Diatonic vii° chord in C Major (often resolves smoothly up to C or Am).'
+        }
+      ]
+    },
+    {
+      id: 'C#dim',
+      symbol: 'C#dim',
+      name: 'C# Diminished',
+      root: 1,
+      quality: 'Diminished',
+      intervals: [0, 3, 6],
+      category: 'dim',
+      difficulty: 2,
+      voicings: [
+        {
+          label: '4-String Standard',
+          frets: [-1, 4, 5, 6, 5, -1],
+          fingers: [0, 1, 2, 4, 3, 0],
+          tip: 'Diatonic vii° in D Major; great passing chord from D to Bm.'
+        }
+      ]
+    },
+    {
+      id: 'Ddim',
+      symbol: 'Ddim',
+      name: 'D Diminished',
+      root: 2,
+      quality: 'Diminished',
+      intervals: [0, 3, 6],
+      category: 'dim',
+      difficulty: 2,
+      voicings: [
+        {
+          label: 'Open 4-String',
+          frets: [-1, -1, 0, 1, 3, 1],
+          fingers: [0, 0, 0, 1, 4, 2],
+          tip: 'Diatonic vii° in Eb Major.'
+        }
+      ]
+    },
+    {
+      id: 'Edim',
+      symbol: 'Edim',
+      name: 'E Diminished',
+      root: 4,
+      quality: 'Diminished',
+      intervals: [0, 3, 6],
+      category: 'dim',
+      difficulty: 2,
+      voicings: [
+        {
+          label: 'Low 4-String',
+          frets: [0, 1, 2, 0, -1, -1],
+          fingers: [0, 1, 2, 0, 0, 0],
+          tip: 'Diatonic vii° in F Major and ii° in D Minor.'
+        }
+      ]
+    },
+    {
+      id: 'F#dim',
+      symbol: 'F#dim',
+      name: 'F# Diminished',
+      root: 6,
+      quality: 'Diminished',
+      intervals: [0, 3, 6],
+      category: 'dim',
+      difficulty: 2,
+      voicings: [
+        {
+          label: 'Low 4-String',
+          frets: [2, 3, 4, 2, -1, -1],
+          fingers: [1, 2, 3, 1, 0, 0],
+          tip: 'Diatonic vii° in G Major and ii° in E Minor.'
+        }
+      ]
+    },
+    {
+      id: 'G#dim',
+      symbol: 'G#dim',
+      name: 'G# Diminished',
+      root: 8,
+      quality: 'Diminished',
+      intervals: [0, 3, 6],
+      category: 'dim',
+      difficulty: 2,
+      voicings: [
+        {
+          label: 'Low 4-String',
+          frets: [4, 5, 6, 4, -1, -1],
+          fingers: [1, 2, 3, 1, 0, 0],
+          tip: 'Diatonic vii° in A Major.'
+        }
+      ]
+    },
+    {
+      id: 'Adim',
+      symbol: 'Adim',
+      name: 'A Diminished',
+      root: 9,
+      quality: 'Diminished',
+      intervals: [0, 3, 6],
+      category: 'dim',
+      difficulty: 2,
+      voicings: [
+        {
+          label: 'Open 4-String',
+          frets: [-1, 0, 1, 2, 1, -1],
+          fingers: [0, 0, 1, 3, 2, 0],
+          tip: 'Diatonic vii° in Bb Major and ii° in G Minor.'
+        }
+      ]
+    },
+
+    // Additional 7th Chords
+    {
+      id: 'F7',
+      symbol: 'F7',
+      name: 'F Dominant 7th',
+      root: 5,
+      quality: 'Dominant 7th',
+      intervals: [0, 4, 7, 10],
+      category: 'seventh',
+      difficulty: 3,
+      voicings: [
+        {
+          label: 'E7-Shape Barre (Fret 1)',
+          frets: [1, 3, 1, 2, 1, 1],
+          fingers: [1, 3, 1, 2, 1, 1],
+          barre: { fret: 1, fromString: 0, toString: 5, finger: 1 },
+          tip: 'Lift pinky off full F barre to expose the b7 (Eb) on string 4.'
+        }
+      ]
+    },
+    {
+      id: 'F#7',
+      symbol: 'F#7',
+      name: 'F# Dominant 7th',
+      root: 6,
+      quality: 'Dominant 7th',
+      intervals: [0, 4, 7, 10],
+      category: 'seventh',
+      difficulty: 3,
+      voicings: [
+        {
+          label: 'E7-Shape Barre (Fret 2)',
+          frets: [2, 4, 2, 3, 2, 2],
+          fingers: [1, 3, 1, 2, 1, 1],
+          barre: { fret: 2, fromString: 0, toString: 5, finger: 1 },
+          tip: 'Common V7 chord leading back into Bm.'
+        }
+      ]
+    },
+    {
+      id: 'Bb7',
+      symbol: 'Bb7',
+      name: 'Bb Dominant 7th',
+      root: 10,
+      quality: 'Dominant 7th',
+      intervals: [0, 4, 7, 10],
+      category: 'seventh',
+      difficulty: 3,
+      voicings: [
+        {
+          label: 'A7-Shape Barre (Fret 1)',
+          frets: [-1, 1, 3, 1, 3, 1],
+          fingers: [0, 1, 3, 1, 4, 1],
+          barre: { fret: 1, fromString: 1, toString: 5, finger: 1 },
+          tip: 'Great V7 chord for Eb Major / C Minor progressions.'
+        }
+      ]
+    },
+    {
+      id: 'Eb7',
+      symbol: 'Eb7',
+      name: 'Eb Dominant 7th',
+      root: 3,
+      quality: 'Dominant 7th',
+      intervals: [0, 4, 7, 10],
+      category: 'seventh',
+      difficulty: 3,
+      voicings: [
+        {
+          label: 'A7-Shape Barre (Fret 6)',
+          frets: [-1, 6, 8, 6, 8, 6],
+          fingers: [0, 1, 3, 1, 4, 1],
+          barre: { fret: 6, fromString: 1, toString: 5, finger: 1 },
+          tip: 'V7 chord in the key of Ab Major.'
+        }
+      ]
+    },
+    {
+      id: 'Ab7',
+      symbol: 'Ab7',
+      name: 'Ab Dominant 7th',
+      root: 8,
+      quality: 'Dominant 7th',
+      intervals: [0, 4, 7, 10],
+      category: 'seventh',
+      difficulty: 3,
+      voicings: [
+        {
+          label: 'E7-Shape Barre (Fret 4)',
+          frets: [4, 6, 4, 5, 4, 4],
+          fingers: [1, 3, 1, 2, 1, 1],
+          barre: { fret: 4, fromString: 0, toString: 5, finger: 1 },
+          tip: 'V7 chord in Db Major.'
+        }
+      ]
+    },
+    {
+      id: 'C#7',
+      symbol: 'C#7',
+      name: 'C# Dominant 7th',
+      root: 1,
+      quality: 'Dominant 7th',
+      intervals: [0, 4, 7, 10],
+      category: 'seventh',
+      difficulty: 3,
+      voicings: [
+        {
+          label: 'A7-Shape Barre (Fret 4)',
+          frets: [-1, 4, 6, 4, 6, 4],
+          fingers: [0, 1, 3, 1, 4, 1],
+          barre: { fret: 4, fromString: 1, toString: 5, finger: 1 },
+          tip: 'Common V7 chord resolving into F#m.'
+        }
+      ]
+    },
+    {
+      id: 'Cm7',
+      symbol: 'Cm7',
+      name: 'C Minor 7th',
+      root: 0,
+      quality: 'Minor 7th',
+      intervals: [0, 3, 7, 10],
+      category: 'seventh',
+      difficulty: 3,
+      voicings: [
+        {
+          label: 'Am7-Shape Barre (Fret 3)',
+          frets: [-1, 3, 5, 3, 4, 3],
+          fingers: [0, 1, 3, 1, 2, 1],
+          barre: { fret: 3, fromString: 1, toString: 5, finger: 1 },
+          tip: 'Smooth neo-soul ii7 in Bb Major.'
+        }
+      ]
+    },
+    {
+      id: 'Fm7',
+      symbol: 'Fm7',
+      name: 'F Minor 7th',
+      root: 5,
+      quality: 'Minor 7th',
+      intervals: [0, 3, 7, 10],
+      category: 'seventh',
+      difficulty: 3,
+      voicings: [
+        {
+          label: 'Em7-Shape Barre (Fret 1)',
+          frets: [1, 3, 1, 1, 1, 1],
+          fingers: [1, 3, 1, 1, 1, 1],
+          barre: { fret: 1, fromString: 0, toString: 5, finger: 1 },
+          tip: 'Often easier than full Fm because the pinky is lifted.'
+        }
+      ]
+    },
+    {
+      id: 'Gm7',
+      symbol: 'Gm7',
+      name: 'G Minor 7th',
+      root: 7,
+      quality: 'Minor 7th',
+      intervals: [0, 3, 7, 10],
+      category: 'seventh',
+      difficulty: 3,
+      voicings: [
+        {
+          label: 'Em7-Shape Barre (Fret 3)',
+          frets: [3, 5, 3, 3, 3, 3],
+          fingers: [1, 3, 1, 1, 1, 1],
+          barre: { fret: 3, fromString: 0, toString: 5, finger: 1 },
+          tip: 'Warm ii7 chord in F Major.'
+        }
+      ]
+    },
+    {
+      id: 'F#m7',
+      symbol: 'F#m7',
+      name: 'F# Minor 7th',
+      root: 6,
+      quality: 'Minor 7th',
+      intervals: [0, 3, 7, 10],
+      category: 'seventh',
+      difficulty: 3,
+      voicings: [
+        {
+          label: 'Em7-Shape Barre (Fret 2)',
+          frets: [2, 4, 2, 2, 2, 2],
+          fingers: [1, 3, 1, 1, 1, 1],
+          barre: { fret: 2, fromString: 0, toString: 5, finger: 1 },
+          tip: 'Smooth iii7 chord in D Major.'
+        }
+      ]
+    },
+    {
+      id: 'C#m7',
+      symbol: 'C#m7',
+      name: 'C# Minor 7th',
+      root: 1,
+      quality: 'Minor 7th',
+      intervals: [0, 3, 7, 10],
+      category: 'seventh',
+      difficulty: 3,
+      voicings: [
+        {
+          label: 'Am7-Shape Barre (Fret 4)',
+          frets: [-1, 4, 6, 4, 5, 4],
+          fingers: [0, 1, 3, 1, 2, 1],
+          barre: { fret: 4, fromString: 1, toString: 5, finger: 1 },
+          tip: 'Essential vi7 chord in E Major.'
+        }
+      ]
+    },
+    {
+      id: 'Amaj7',
+      symbol: 'Amaj7',
+      name: 'A Major 7th',
+      root: 9,
+      quality: 'Major 7th',
+      intervals: [0, 4, 7, 11],
+      category: 'seventh',
+      difficulty: 1,
+      voicings: [
+        {
+          label: 'Open Standard',
+          frets: [-1, 0, 2, 1, 2, 0],
+          fingers: [0, 0, 2, 1, 3, 0],
+          tip: 'Dreamy open-string major 7th chord; index sits between middle and ring.'
+        }
+      ]
+    },
+    {
+      id: 'Emaj7',
+      symbol: 'Emaj7',
+      name: 'E Major 7th',
+      root: 4,
+      quality: 'Major 7th',
+      intervals: [0, 4, 7, 11],
+      category: 'seventh',
+      difficulty: 2,
+      voicings: [
+        {
+          label: 'Open Standard',
+          frets: [0, 2, 1, 1, 0, 0],
+          fingers: [0, 3, 1, 2, 0, 0],
+          tip: 'Flat your D-string note 1 fret from E Major to reveal the lush D# major 7th.'
+        }
+      ]
     }
   ];
 
@@ -951,8 +1473,209 @@
     CHORD_MAP[c.id] = c;
   });
 
+  const ENHARMONIC_BASE_MAP = {
+    Db: 'C#',
+    'D#': 'Eb',
+    Gb: 'F#',
+    'G#': 'Ab',
+    'A#': 'Bb',
+    Cb: 'B',
+    Fb: 'E',
+    'E#': 'F',
+    'B#': 'C'
+  };
+
+  const CHORD_QUALITY_SPECS = {
+    '': { name: 'Major', intervals: [0, 4, 7], suffix: '' },
+    m: { name: 'Minor', intervals: [0, 3, 7], suffix: 'm' },
+    '7': { name: 'Dominant 7th', intervals: [0, 4, 7, 10], suffix: '7' },
+    maj7: { name: 'Major 7th', intervals: [0, 4, 7, 11], suffix: 'maj7' },
+    m7: { name: 'Minor 7th', intervals: [0, 3, 7, 10], suffix: 'm7' },
+    dim: { name: 'Diminished', intervals: [0, 3, 6], suffix: 'dim' },
+    aug: { name: 'Augmented', intervals: [0, 4, 8], suffix: 'aug' },
+    sus2: { name: 'Sus 2', intervals: [0, 2, 7], suffix: 'sus2' },
+    sus4: { name: 'Sus 4', intervals: [0, 5, 7], suffix: 'sus4' },
+    add9: { name: 'Add 9', intervals: [0, 4, 7, 2], suffix: 'add9' },
+    '5': { name: 'Power (5)', intervals: [0, 7], suffix: '5' }
+  };
+
+  function noteTokenToPc(token) {
+    const m = /^([A-Ga-g])([#b]?)$/.exec(String(token || '').trim());
+    if (!m) return -1;
+    const base = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1].toUpperCase()];
+    let pc = base;
+    if (m[2] === '#') pc += 1;
+    if (m[2] === 'b') pc -= 1;
+    return ((pc % 12) + 12) % 12;
+  }
+
+  function buildMovableChordVoicing(rootPc, qualitySuffix) {
+    const pc = ((rootPc % 12) + 12) % 12;
+    const spec = CHORD_QUALITY_SPECS[qualitySuffix] || CHORD_QUALITY_SPECS[''];
+    // Choose root-6 (E-shape) if fret is compact (0..7), else root-5 (A-shape)
+    const f6 = ((pc - 4) + 12) % 12; // Low E = 4
+    const f5 = ((pc - 9) + 12) % 12; // Open A = 9
+    const useRoot6 = f6 <= 5 || f5 > 7;
+    const fret = useRoot6 ? f6 : f5;
+
+    let frets;
+    let fingers;
+    let barre = null;
+
+    if (spec.suffix === 'dim') {
+      const f = f5 <= 7 ? f5 : f5;
+      frets = [-1, f, f + 1, f + 2, f + 1, -1];
+      fingers = [0, f === 0 ? 0 : 1, 2, 4, 3, 0];
+    } else if (spec.suffix === 'aug') {
+      const f = Math.min(f5 <= 6 ? f5 : f6, 7);
+      if (f5 <= 6) {
+        frets = [-1, f, f + 3, f + 2, f + 2, -1];
+        fingers = [0, f === 0 ? 0 : 1, 4, 2, 3, 0];
+      } else {
+        frets = [f, f + 3, f + 2, f + 1, -1, -1];
+        fingers = [f === 0 ? 0 : 1, 4, 3, 2, 0, 0];
+      }
+    } else if (spec.suffix === 'sus2') {
+      const f = f5;
+      frets = [-1, f, f + 2, f + 2, f, f];
+      fingers = [0, f === 0 ? 0 : 1, 3, 4, f === 0 ? 0 : 1, f === 0 ? 0 : 1];
+      if (f > 0) barre = { fret: f, fromString: 1, toString: 5, finger: 1 };
+    } else if (spec.suffix === 'sus4') {
+      if (useRoot6) {
+        frets = [fret, fret + 2, fret + 2, fret + 2, fret, fret];
+        fingers = [fret === 0 ? 0 : 1, 2, 3, 4, fret === 0 ? 0 : 1, fret === 0 ? 0 : 1];
+        if (fret > 0) barre = { fret, fromString: 0, toString: 5, finger: 1 };
+      } else {
+        frets = [-1, fret, fret + 2, fret + 2, fret + 3, fret];
+        fingers = [0, fret === 0 ? 0 : 1, 2, 3, 4, fret === 0 ? 0 : 1];
+        if (fret > 0) barre = { fret, fromString: 1, toString: 5, finger: 1 };
+      }
+    } else if (spec.suffix === 'add9') {
+      const f = f5 <= 7 ? f5 : f6;
+      if (f5 <= 7) {
+        frets = [-1, f, f + 2, f + 4, f + 2, -1];
+        fingers = [0, f === 0 ? 0 : 1, 2, 4, 3, 0];
+      } else {
+        frets = [f, f + 2, f + 4, f + 1, -1, -1];
+        fingers = [f === 0 ? 0 : 1, 2, 4, 1, 0, 0];
+      }
+    } else if (spec.suffix === '5') {
+      if (useRoot6) {
+        frets = [fret, fret + 2, fret + 2, -1, -1, -1];
+        fingers = [fret === 0 ? 0 : 1, 3, 4, 0, 0, 0];
+      } else {
+        frets = [-1, fret, fret + 2, fret + 2, -1, -1];
+        fingers = [0, fret === 0 ? 0 : 1, 3, 4, 0, 0];
+      }
+    } else if (useRoot6) {
+      if (spec.suffix === 'm') {
+        frets = [fret, fret + 2, fret + 2, fret, fret, fret];
+        fingers = [fret === 0 ? 0 : 1, 3, 4, fret === 0 ? 0 : 1, fret === 0 ? 0 : 1, fret === 0 ? 0 : 1];
+      } else if (spec.suffix === '7') {
+        frets = [fret, fret + 2, fret, fret + 1, fret, fret];
+        fingers = [fret === 0 ? 0 : 1, 3, fret === 0 ? 0 : 1, 2, fret === 0 ? 0 : 1, fret === 0 ? 0 : 1];
+      } else if (spec.suffix === 'm7') {
+        frets = [fret, fret + 2, fret, fret, fret, fret];
+        fingers = [fret === 0 ? 0 : 1, 3, fret === 0 ? 0 : 1, fret === 0 ? 0 : 1, fret === 0 ? 0 : 1, fret === 0 ? 0 : 1];
+      } else if (spec.suffix === 'maj7') {
+        frets = [fret, -1, fret + 1, fret + 1, fret, -1];
+        fingers = [fret === 0 ? 0 : 1, 0, 3, 4, 2, 0];
+      } else {
+        frets = [fret, fret + 2, fret + 2, fret + 1, fret, fret];
+        fingers = [fret === 0 ? 0 : 1, 3, 4, 2, fret === 0 ? 0 : 1, fret === 0 ? 0 : 1];
+      }
+      if (fret > 0 && spec.suffix !== 'maj7') {
+        barre = { fret, fromString: 0, toString: 5, finger: 1 };
+      }
+    } else {
+      if (spec.suffix === 'm') {
+        frets = [-1, fret, fret + 2, fret + 2, fret + 1, fret];
+        fingers = [0, fret === 0 ? 0 : 1, 3, 4, 2, fret === 0 ? 0 : 1];
+      } else if (spec.suffix === '7') {
+        frets = [-1, fret, fret + 2, fret, fret + 2, fret];
+        fingers = [0, fret === 0 ? 0 : 1, 3, fret === 0 ? 0 : 1, 4, fret === 0 ? 0 : 1];
+      } else if (spec.suffix === 'm7') {
+        frets = [-1, fret, fret + 2, fret, fret + 1, fret];
+        fingers = [0, fret === 0 ? 0 : 1, 3, fret === 0 ? 0 : 1, 2, fret === 0 ? 0 : 1];
+      } else if (spec.suffix === 'maj7') {
+        frets = [-1, fret, fret + 2, fret + 1, fret + 2, fret];
+        fingers = [0, fret === 0 ? 0 : 1, 3, 2, 4, fret === 0 ? 0 : 1];
+      } else {
+        frets = [-1, fret, fret + 2, fret + 2, fret + 2, fret];
+        fingers = [0, fret === 0 ? 0 : 1, 2, 3, 4, fret === 0 ? 0 : 1];
+      }
+      if (fret > 0) {
+        barre = { fret, fromString: 1, toString: 5, finger: 1 };
+      }
+    }
+
+    return {
+      label: fret === 0 ? 'Open Movable' : `Movable Barre (Fret ${fret})`,
+      frets,
+      fingers,
+      barre,
+      tip: fret > 0 ? `Movable shape rooted at fret ${fret}.` : 'Open-position shape.'
+    };
+  }
+
+  function resolveChordForSymbol(rawSymbol) {
+    const clean = String(rawSymbol || '').trim();
+    if (!clean) return CHORDS[0];
+    if (CHORD_MAP[clean]) return CHORD_MAP[clean];
+
+    // Strip slash bass e.g. C/G -> C
+    const basePart = clean.split('/')[0].trim();
+    if (CHORD_MAP[basePart]) return CHORD_MAP[basePart];
+
+    const m = /^([A-Ga-g])([#b]?)(.*)$/.exec(basePart);
+    if (!m) return CHORDS[0];
+
+    const rootToken = m[1].toUpperCase() + m[2];
+    const enhRoot = ENHARMONIC_BASE_MAP[rootToken] || rootToken;
+    const restRaw = (m[3] || '').trim();
+
+    let suffix = '';
+    if (/^(m|min|-)$/i.test(restRaw)) suffix = 'm';
+    else if (/^(maj7|M7|Δ7?)$/i.test(restRaw)) suffix = 'maj7';
+    else if (/^(m7|min7|-7)$/i.test(restRaw)) suffix = 'm7';
+    else if (/^(7|dom7)$/i.test(restRaw)) suffix = '7';
+    else if (/^(dim|dim7|°|o|m7b5)$/i.test(restRaw)) suffix = 'dim';
+    else if (/^(aug|\+)$/i.test(restRaw)) suffix = 'aug';
+    else if (/^sus2$/i.test(restRaw)) suffix = 'sus2';
+    else if (/^(sus4|sus)$/i.test(restRaw)) suffix = 'sus4';
+    else if (/^(add9|9)$/i.test(restRaw)) suffix = 'add9';
+    else if (/^5$/.test(restRaw)) suffix = '5';
+    else if (/^m/i.test(restRaw)) suffix = 'm';
+
+    if (CHORD_MAP[rootToken + suffix]) return CHORD_MAP[rootToken + suffix];
+    if (CHORD_MAP[enhRoot + suffix]) return CHORD_MAP[enhRoot + suffix];
+
+    const pc = noteTokenToPc(rootToken);
+    if (pc < 0) return CHORDS[0];
+    const sharpKey = NOTE_NAMES_SHARP[pc] + suffix;
+    const flatKey = NOTE_NAMES_FLAT[pc] + suffix;
+    if (CHORD_MAP[sharpKey]) return CHORD_MAP[sharpKey];
+    if (CHORD_MAP[flatKey]) return CHORD_MAP[flatKey];
+
+    const spec = CHORD_QUALITY_SPECS[suffix] || CHORD_QUALITY_SPECS[''];
+    const voicing = buildMovableChordVoicing(pc, suffix);
+    const sym = rootToken + spec.suffix;
+
+    return {
+      id: sym,
+      symbol: sym,
+      name: `${rootToken} ${spec.name}`,
+      root: pc,
+      quality: spec.name,
+      intervals: spec.intervals.slice(),
+      category: 'derived',
+      difficulty: 3,
+      voicings: [voicing]
+    };
+  }
+
   function getChordById(id) {
-    return CHORD_MAP[id] || CHORDS[0];
+    return CHORD_MAP[id] || resolveChordForSymbol(id);
   }
 
   function analyzeChordTransition(voicingA, voicingB) {
@@ -1667,6 +2390,55 @@
           launchAction: { tab: 'drills', params: { subMode: 'ear', earMode: 'chords' } }
         }
       ]
+    },
+    {
+      stage: 7,
+      title: 'Nhạc Lý Thực Hành & Dò Tone Bài Hát',
+      goal: 'Nắm vững Vòng Bậc 5, bộ 7 hợp âm theo giọng, cấu tạo hợp âm và kỹ năng tự dò tone + kẹp Capo cho mọi ca khúc.',
+      lessons: [
+        {
+          id: 's7_l1',
+          title: '7.1 Vòng Bậc 5 & Bộ Hợp Âm Trong Giọng',
+          duration: '8 min',
+          objective: 'Hiểu quy luật I–ii–iii–IV–V–vi–vii° và lý do 6 hợp âm hàng xóm luôn hòa hợp với nhau.',
+          steps: [
+            'Mở tab Nhạc Lý (Music Theory) và bấm vào giọng G Major trên Vòng Bậc 5.',
+            'Quan sát 6 hợp âm sáng lên xung quanh G: I (G), IV (C), V (D) và 3 hợp âm thứ song song Em, Am, Bm.',
+            'Thử chuyển sang giọng Song Song (Relative Minor) Em và nghe sự thay đổi màu sắc chủ âm.'
+          ],
+          mistakeFix: 'Lỗi thường gặp: Học vẹt hợp âm từng bài mà không biết chúng cùng một giọng. Cách sửa: Luôn quy về bậc I–IV–V–vi để nhớ bài nhanh gấp 5 lần.',
+          launchLabel: 'Mở Vòng Bậc 5',
+          launchAction: { tab: 'theory', params: { subMode: 'cof', root: 7, mode: 'major' } }
+        },
+        {
+          id: 's7_l2',
+          title: '7.2 Cấu Tạo Hợp Âm & Quãng Trên Cần Đàn',
+          duration: '8 min',
+          objective: 'Phân biệt hợp âm Trưởng (1-3-5), Thứ (1-b3-5), 7 (1-3-5-b7), Maj7 (1-3-5-7) và Sus từ công thức quãng.',
+          steps: [
+            'Vào mục Ghép Hợp Âm & Quãng, chọn gốc C rồi đổi lần lượt Major → Minor → Maj7 → 7 → Sus4.',
+            'Nghe sự khác biệt chỉ bằng 1 nốt thay đổi (b3 tạo buồn, b7 tạo màu blues/hút về chủ âm).',
+            'Bấm nghe các quãng cơ bản từ Quãng 3 thứ đến Quãng 8 để luyện tai.'
+          ],
+          mistakeFix: 'Lỗi thường gặp: Nhầm lẫn giữa C7 (át, căng) và Cmaj7 (êm, bay bổng). Cách sửa: Nghe nốt bậc 7 cách quãng 8 1 cung (b7) hay nửa cung (7 trưởng).',
+          launchLabel: 'Mở Ghép Hợp Âm',
+          launchAction: { tab: 'theory', params: { subMode: 'builder' } }
+        },
+        {
+          id: 's7_l3',
+          title: '7.3 Dò Tone Bài Hát & Chọn Thế Tay Capo',
+          duration: '10 min',
+          objective: 'Xác định tone gốc từ file nhạc hoặc danh sách hợp âm và kẹp Capo chuyển về thế bấm dễ.',
+          steps: [
+            'Mở tab Dò Tone & Hợp Âm, chạy thử bài mẫu Eb Major hoặc dán hợp âm một bài hát bạn thích.',
+            'Xem các giọng ứng viên, bậc La Mã (I–V–vi–IV) và những hợp âm vay mượn ngoài giọng.',
+            'Thử gợi ý Capo 1 (+D) hoặc Capo 3 (+C) để chơi ca khúc tone Eb mà không cần bấm hợp âm chặn.'
+          ],
+          mistakeFix: 'Lỗi thường gặp: Đánh nguyên tone gốc nhiều dấu giáng/thăng khiến tay mỏi. Cách sửa: Dùng bảng Capo để giữ nguyên cao độ ca sĩ mà vẫn bấm thế mở C hoặc G.',
+          launchLabel: 'Mở Công Cụ Dò Tone',
+          launchAction: { tab: 'analyzer', params: { subMode: 'audio' } }
+        }
+      ]
     }
   ];
 
@@ -1706,6 +2478,305 @@
         { title: 'Chord Quality Ear Drill', minutes: 4, action: { tab: 'drills', params: { subMode: 'ear', earMode: 'chords' } } },
         { title: 'Free Improv over Blues in A', minutes: 2, action: { tab: 'jam', params: { progressionId: 'blues_a' } } }
       ]
+    },
+    {
+      id: 'theory_tone_15',
+      name: '15-Min Music Theory & Tone Detective',
+      totalMinutes: 15,
+      description: 'Master diatonic chords, Capo transposition, and song key detection.',
+      blocks: [
+        { title: 'Circle of Fifths: G & Am Harmony', minutes: 4, action: { tab: 'theory', params: { subMode: 'cof', root: 7, mode: 'major' } } },
+        { title: 'Analyze Song Audio & Track Chords', minutes: 5, action: { tab: 'analyzer', params: { subMode: 'audio' } } },
+        { title: 'Capo Transposition & Chord Sheet', minutes: 3, action: { tab: 'analyzer', params: { subMode: 'text' } } },
+        { title: 'Song Key & Function Quiz', minutes: 3, action: { tab: 'drills', params: { subMode: 'theory' } } }
+      ]
+    }
+  ];
+
+  // ==================== MUSIC THEORY DATASETS & HELPERS ====================
+  const CIRCLE_OF_FIFTHS = [
+    { pos: 0, majorPc: 0, minorPc: 9, majorLabel: 'C', minorLabel: 'Am', accidentals: '0', accidentalNotes: 'Natural', preferFlats: false },
+    { pos: 1, majorPc: 7, minorPc: 4, majorLabel: 'G', minorLabel: 'Em', accidentals: '1♯', accidentalNotes: 'F♯', preferFlats: false },
+    { pos: 2, majorPc: 2, minorPc: 11, majorLabel: 'D', minorLabel: 'Bm', accidentals: '2♯', accidentalNotes: 'F♯, C♯', preferFlats: false },
+    { pos: 3, majorPc: 9, minorPc: 6, majorLabel: 'A', minorLabel: 'F♯m', accidentals: '3♯', accidentalNotes: 'F♯, C♯, G♯', preferFlats: false },
+    { pos: 4, majorPc: 4, minorPc: 1, majorLabel: 'E', minorLabel: 'C♯m', accidentals: '4♯', accidentalNotes: 'F♯, C♯, G♯, D♯', preferFlats: false },
+    { pos: 5, majorPc: 11, minorPc: 8, majorLabel: 'B', minorLabel: 'G♯m', accidentals: '5♯', accidentalNotes: 'F♯, C♯, G♯, D♯, A♯', preferFlats: false },
+    { pos: 6, majorPc: 6, minorPc: 3, majorLabel: 'F♯/G♭', minorLabel: 'D♯m', accidentals: '6♯/6♭', accidentalNotes: 'F♯–E♯ / B♭–C♭', preferFlats: false },
+    { pos: 7, majorPc: 1, minorPc: 10, majorLabel: 'D♭', minorLabel: 'B♭m', accidentals: '5♭', accidentalNotes: 'B♭, E♭, A♭, D♭, G♭', preferFlats: true },
+    { pos: 8, majorPc: 8, minorPc: 5, majorLabel: 'A♭', minorLabel: 'Fm', accidentals: '4♭', accidentalNotes: 'B♭, E♭, A♭, D♭', preferFlats: true },
+    { pos: 9, majorPc: 3, minorPc: 0, majorLabel: 'E♭', minorLabel: 'Cm', accidentals: '3♭', accidentalNotes: 'B♭, E♭, A♭', preferFlats: true },
+    { pos: 10, majorPc: 10, minorPc: 7, majorLabel: 'B♭', minorLabel: 'Gm', accidentals: '2♭', accidentalNotes: 'B♭, E♭', preferFlats: true },
+    { pos: 11, majorPc: 5, minorPc: 2, majorLabel: 'F', minorLabel: 'Dm', accidentals: '1♭', accidentalNotes: 'B♭', preferFlats: true }
+  ];
+
+  const INTERVALS_TABLE = [
+    { semitones: 0, short: 'R / P1', en: 'Unison (Root)', vi: 'Đồng âm (Bậc 1)', quality: 'Perfect', exampleEn: 'Same pitch anchor', exampleVi: 'Cùng cao độ gốc', fretTipEn: 'Same string, same fret', fretTipVi: 'Cùng dây, cùng ngăn' },
+    { semitones: 1, short: 'm2 (b2)', en: 'Minor 2nd', vi: 'Quãng 2 thứ', quality: 'Dissonant', exampleEn: 'Jaws theme / Phrygian tension', exampleVi: 'Nhạc Jaws / Rất căng', fretTipEn: '+1 fret on same string', fretTipVi: '+1 ngăn trên cùng dây' },
+    { semitones: 2, short: 'M2 (2)', en: 'Major 2nd', vi: 'Quãng 2 trưởng', quality: 'Step', exampleEn: 'Happy Birthday (1st step)', exampleVi: '1 cung chuẩn / Sus2', fretTipEn: '+2 frets on same string', fretTipVi: '+2 ngăn trên cùng dây' },
+    { semitones: 3, short: 'm3 (b3)', en: 'Minor 3rd', vi: 'Quãng 3 thứ', quality: 'Sad / Minor', exampleEn: 'Defines Minor chords', exampleVi: 'Tạo màu buồn hợp âm Thứ', fretTipEn: 'Next thinner string, -2 frets (G→B: -1)', fretTipVi: 'Xuống 1 dây dưới, lùi 2 ngăn' },
+    { semitones: 4, short: 'M3 (3)', en: 'Major 3rd', vi: 'Quãng 3 trưởng', quality: 'Bright / Major', exampleEn: 'Defines Major chords', exampleVi: 'Tạo màu sáng hợp âm Trưởng', fretTipEn: 'Next thinner string, -1 fret (G→B: 0)', fretTipVi: 'Xuống 1 dây dưới, lùi 1 ngăn' },
+    { semitones: 5, short: 'P4 (4)', en: 'Perfect 4th', vi: 'Quãng 4 đúng', quality: 'Open / Sus', exampleEn: 'Here Comes the Bride / Sus4', exampleVi: 'Tiếng mở sáng / Sus4', fretTipEn: 'Same fret on next thinner string', fretTipVi: 'Cùng ngăn ở dây dưới (trừ G→B)' },
+    { semitones: 6, short: 'TT (b5/#4)', en: 'Tritone', vi: 'Quãng 4 tăng / 5 giảm', quality: 'Tension', exampleEn: 'Blues b5 & Dim chord core', exampleVi: 'Nốt Blue note / Hợp âm Dim', fretTipEn: 'Next thinner string, +1 fret', fretTipVi: 'Xuống 1 dây dưới, tiến 1 ngăn' },
+    { semitones: 7, short: 'P5 (5)', en: 'Perfect 5th', vi: 'Quãng 5 đúng', quality: 'Power / Stable', exampleEn: 'Power chords & Star Wars leap', exampleVi: 'Power chord rock / Rất vững', fretTipEn: 'Next thinner string, +2 frets', fretTipVi: 'Xuống 1 dây dưới, tiến 2 ngăn' },
+    { semitones: 8, short: 'm6 (b6)', en: 'Minor 6th', vi: 'Quãng 6 thứ', quality: 'Bittersweet', exampleEn: 'Natural minor vi color', exampleVi: 'Màu trầm buồn cổ điển', fretTipEn: 'Two strings thinner, -2 frets', fretTipVi: 'Cách 2 dây dưới, lùi 2 ngăn' },
+    { semitones: 9, short: 'M6 (6)', en: 'Major 6th', vi: 'Quãng 6 trưởng', quality: 'Warm / Jazzy', exampleEn: 'My Bonnie / Acoustic 6th chord', exampleVi: 'Êm ấm, giàu nhạc tính', fretTipEn: 'Two strings thinner, -1 fret', fretTipVi: 'Cách 2 dây dưới, lùi 1 ngăn' },
+    { semitones: 10, short: 'm7 (b7)', en: 'Minor 7th', vi: 'Quãng 7 thứ', quality: 'Bluesy / Dom', exampleEn: 'Core of Dominant 7 & Minor 7', exampleVi: 'Tạo màu Blues / Hợp âm 7', fretTipEn: 'Two strings thinner, same fret', fretTipVi: 'Cách 2 dây dưới, cùng ngăn' },
+    { semitones: 11, short: 'M7 (7)', en: 'Major 7th', vi: 'Quãng 7 trưởng', quality: 'Dreamy / Lush', exampleEn: 'Take On Me / Maj7 shimmer', exampleVi: 'Bay bổng, lãng mạn (Maj7)', fretTipEn: 'Two strings thinner, +1 fret', fretTipVi: 'Cách 2 dây dưới, tiến 1 ngăn' },
+    { semitones: 12, short: 'P8 (8ve)', en: 'Octave', vi: 'Quãng 8 đúng', quality: 'Identity', exampleEn: 'Same note name, double frequency', exampleVi: 'Cùng tên nốt, cao gấp đôi', fretTipEn: '+12 frets or 2 strings down +2 frets', fretTipVi: '+12 ngăn hoặc xuống 2 dây tiến 2 ngăn' }
+  ];
+
+  const CHORD_FORMULAS = [
+    { id: '', suffix: '', intervals: [0, 4, 7], formula: '1 – 3 – 5', en: 'Major Triad', vi: 'Hợp âm Trưởng', moodEn: 'Bright, stable, uplifting', moodVi: 'Vui tươi, sáng, vững chãi' },
+    { id: 'm', suffix: 'm', intervals: [0, 3, 7], formula: '1 – b3 – 5', en: 'Minor Triad', vi: 'Hợp âm Thứ', moodEn: 'Melancholic, emotional, warm', moodVi: 'Buồn, sâu lắng, tình cảm' },
+    { id: '7', suffix: '7', intervals: [0, 4, 7, 10], formula: '1 – 3 – 5 – b7', en: 'Dominant 7th', vi: 'Hợp âm Bảy (Át)', moodEn: 'Bluesy tension pulling back to I', moodVi: 'Căng kiểu Blues, hút mạnh về bậc I' },
+    { id: 'maj7', suffix: 'maj7', intervals: [0, 4, 7, 11], formula: '1 – 3 – 5 – 7', en: 'Major 7th', vi: 'Trưởng Bảy (Maj7)', moodEn: 'Dreamy, nostalgic, jazz/ballad', moodVi: 'Bay bổng, lãng mạn, sang kiểu Jazz' },
+    { id: 'm7', suffix: 'm7', intervals: [0, 3, 7, 10], formula: '1 – b3 – 5 – b7', en: 'Minor 7th', vi: 'Thứ Bảy (m7)', moodEn: 'Smooth, mellow, R&B & neo-soul', moodVi: 'Mượt mà, êm dịu kiểu Acoustic/R&B' },
+    { id: 'dim', suffix: 'dim', intervals: [0, 3, 6], formula: '1 – b3 – b5', en: 'Diminished', vi: 'Hợp âm Giảm (Dim)', moodEn: 'Suspenseful passing chord (vii°)', moodVi: 'Hồi hộp, hợp âm dẫn chuyển tiếp' },
+    { id: 'aug', suffix: 'aug', intervals: [0, 4, 8], formula: '1 – 3 – #5', en: 'Augmented', vi: 'Hợp âm Tăng (Aug)', moodEn: 'Mysterious, floating lift', moodVi: 'Bí ẩn, lơ lửng dẫn sang bậc IV/vi' },
+    { id: 'sus2', suffix: 'sus2', intervals: [0, 2, 7], formula: '1 – 2 – 5', en: 'Suspended 2nd', vi: 'Treo bậc 2 (Sus2)', moodEn: 'Airy, open acoustic sparkle', moodVi: 'Thoáng đãng, mở rộng (không trưởng/thứ)' },
+    { id: 'sus4', suffix: 'sus4', intervals: [0, 5, 7], formula: '1 – 4 – 5', en: 'Suspended 4th', vi: 'Treo bậc 4 (Sus4)', moodEn: 'Yearning suspension resolving to 3rd', moodVi: 'Tạo độ treo nhẹ trước khi giải về Trưởng' },
+    { id: 'add9', suffix: 'add9', intervals: [0, 4, 7, 2], formula: '1 – 3 – 5 – 9', en: 'Add 9', vi: 'Thêm bậc 9 (Add9)', moodEn: 'Modern pop/acoustic richness', moodVi: 'Hiện đại, dày và rất nịnh tai' }
+  ];
+
+  function shouldPreferFlatsForKey(rootPc, mode) {
+    const pc = ((rootPc % 12) + 12) % 12;
+    if (mode === 'minor') {
+      return [0, 2, 3, 5, 7, 10].includes(pc);
+    }
+    return [1, 3, 5, 8, 10].includes(pc);
+  }
+
+  function getKeyDiatonicChords(rootPc, mode) {
+    const pc = ((rootPc % 12) + 12) % 12;
+    const isMinor = mode === 'minor';
+    const preferFlats = shouldPreferFlatsForKey(pc, isMinor ? 'minor' : 'major');
+    const scaleInts = isMinor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+    const romans = isMinor
+      ? ['i', 'ii°', 'III', 'iv', 'v', 'VI', 'VII']
+      : ['I', 'ii', 'iii', 'IV', 'V', 'vi', 'vii°'];
+    const qualities = isMinor
+      ? ['m', 'dim', '', 'm', 'm', '', '']
+      : ['', 'm', 'm', '', '', 'm', 'dim'];
+    const functions = isMinor
+      ? ['tonic', 'subdominant', 'tonic', 'subdominant', 'dominant', 'subdominant', 'dominant']
+      : ['tonic', 'subdominant', 'tonic', 'subdominant', 'dominant', 'tonic', 'dominant'];
+
+    const chords = scaleInts.map((semi, idx) => {
+      const chordPc = (pc + semi) % 12;
+      const rootName = getNoteName(chordPc, preferFlats);
+      const q = qualities[idx];
+      const symbol = rootName + q;
+      const resolved = resolveChordForSymbol(symbol);
+      const intervals = q === 'm' ? [0, 3, 7] : q === 'dim' ? [0, 3, 6] : [0, 4, 7];
+      return {
+        degree: idx + 1,
+        roman: romans[idx],
+        rootPc: chordPc,
+        quality: q,
+        symbol,
+        chordId: resolved.id,
+        pitchClasses: intervals.map((iv) => (chordPc + iv) % 12),
+        notes: intervals.map((iv) => getNoteName((chordPc + iv) % 12, preferFlats)),
+        harmonicFunction: functions[idx]
+      };
+    });
+
+    let harmonicV7 = null;
+    if (isMinor) {
+      const vPc = (pc + 7) % 12;
+      const vName = getNoteName(vPc, preferFlats) + '7';
+      const vRes = resolveChordForSymbol(vName);
+      harmonicV7 = {
+        degree: 5,
+        roman: 'V7',
+        rootPc: vPc,
+        quality: '7',
+        symbol: vName,
+        chordId: vRes.id,
+        pitchClasses: [0, 4, 7, 10].map((iv) => (vPc + iv) % 12),
+        notes: [0, 4, 7, 10].map((iv) => getNoteName((vPc + iv) % 12, preferFlats)),
+        harmonicFunction: 'dominant'
+      };
+    }
+
+    return {
+      rootPc: pc,
+      mode: isMinor ? 'minor' : 'major',
+      keySymbol: getNoteName(pc, preferFlats) + (isMinor ? 'm' : ''),
+      preferFlats,
+      scaleNotes: scaleInts.map((semi) => getNoteName((pc + semi) % 12, preferFlats)),
+      chords,
+      harmonicV7
+    };
+  }
+
+  const THEORY_PROGRESSIONS = [
+    {
+      id: 'tp_pop_4',
+      nameEn: 'Universal Pop (I – V – vi – IV)',
+      nameVi: 'Vòng Pop Quốc Dân (I – V – vi – IV)',
+      romans: ['I', 'V', 'vi', 'IV'],
+      mode: 'major',
+      defaultRootPc: 7,
+      bpm: 94,
+      patternId: 'old_faithful',
+      descEn: 'The most famous 4-chord loop in modern pop and rock.',
+      descVi: 'Vòng 4 hợp âm phổ biến nhất trong nhạc Pop và Acoustic hiện đại.'
+    },
+    {
+      id: 'tp_canon_vpop',
+      nameEn: 'Canon / V-Pop Ballad (I–V–vi–iii–IV–I–ii–V)',
+      nameVi: 'Vòng Canon / Ballad Việt (I–V–vi–iii–IV–I–ii–V)',
+      romans: ['I', 'V', 'vi', 'iii', 'IV', 'I', 'ii', 'V'],
+      mode: 'major',
+      defaultRootPc: 0,
+      bpm: 78,
+      patternId: 'acoustic_ballad',
+      descEn: 'Flowing bassline descending stepwise through the major scale.',
+      descVi: 'Vòng hòa âm kinh điển của hàng trăm bản Ballad Việt Nam và Canon in D.'
+    },
+    {
+      id: 'tp_minor_ballad',
+      nameEn: 'Emotional Minor (i – VI – III – VII)',
+      nameVi: 'Vòng Thứ Da Diết (i – VI – III – VII)',
+      romans: ['i', 'VI', 'III', 'VII'],
+      mode: 'minor',
+      defaultRootPc: 9,
+      bpm: 80,
+      patternId: 'acoustic_ballad',
+      descEn: 'Starts on the minor tonic and lifts cleanly through the relative major.',
+      descVi: 'Rất quen thuộc trong nhạc trẻ buồn (Am – F – C – G).'
+    },
+    {
+      id: 'tp_bolero_v7',
+      nameEn: 'Classic Minor Bolero / Slow (i – iv – V7 – i)',
+      nameVi: 'Vòng Bolero / Slow Cổ Điển (i – iv – V7 – i)',
+      romans: ['i', 'iv', 'V7', 'i'],
+      mode: 'minor',
+      defaultRootPc: 9,
+      bpm: 72,
+      patternId: 'half_time',
+      descEn: 'Uses the harmonic minor V7 chord (E7 in Am) for dramatic pull back home.',
+      descVi: 'Dùng hợp âm bậc V7 (như E7 trong Am) tạo lực hút đặc trưng của Bolero & Trữ tình.'
+    },
+    {
+      id: 'tp_sensitive',
+      nameEn: 'Sensitive Female Chord Loop (vi – IV – I – V)',
+      nameVi: 'Vòng Tự Sự (vi – IV – I – V)',
+      romans: ['vi', 'IV', 'I', 'V'],
+      mode: 'major',
+      defaultRootPc: 0,
+      bpm: 84,
+      patternId: 'old_faithful',
+      descEn: 'Starts on the emotional vi chord before resolving bright on I.',
+      descVi: 'Bắt đầu bằng bậc vi trầm lắng (Am – F – C – G) rất dễ viết giai điệu.'
+    },
+    {
+      id: 'tp_jazz_251',
+      nameEn: 'Smooth ii – V – I Turnaround',
+      nameVi: 'Vòng Chuyển Tiếp ii – V – I (Jazz/Pop)',
+      romans: ['ii', 'V', 'I', 'I'],
+      mode: 'major',
+      defaultRootPc: 0,
+      bpm: 88,
+      patternId: 'half_time',
+      descEn: 'Subdominant ii moves smoothly into dominant V and resolves to tonic I.',
+      descVi: 'Vòng hòa âm xương sống kết đoạn câu hát rất mượt (Dm – G – C).'
+    },
+    {
+      id: 'tp_andalusian',
+      nameEn: 'Andalusian / Acoustic Spanish (i – VII – VI – V7)',
+      nameVi: 'Vòng Giáng Bậc Acoustic (i – VII – VI – V7)',
+      romans: ['i', 'VII', 'VI', 'V7'],
+      mode: 'minor',
+      defaultRootPc: 9,
+      bpm: 96,
+      patternId: 'steady_8ths',
+      descEn: 'Descending bass step from i down to harmonic V7 (Am–G–F–E7).',
+      descVi: 'Âm bass đi xuống từng bậc đầy kịch tính (Am – G – F – E7).'
+    },
+    {
+      id: 'tp_doowop',
+      nameEn: 'Vintage 50s (I – vi – IV – V)',
+      nameVi: 'Vòng 50s Hoài Cổ (I – vi – IV – V)',
+      romans: ['I', 'vi', 'IV', 'V'],
+      mode: 'major',
+      defaultRootPc: 7,
+      bpm: 86,
+      patternId: 'steady_8ths',
+      descEn: 'Warm, nostalgic major progression popularized in classic ballads.',
+      descVi: 'Cảm giác hoài cổ ấm áp, dễ hát theo ở mọi buổi tụ họp (G – Em – C – D).'
+    }
+  ];
+
+  const THEORY_GUIDES = [
+    {
+      id: 'guide_chromatic',
+      titleEn: '1. The 12-Note Chromatic Map & Fretboard Steps',
+      titleVi: '1. Hệ 12 Nốt Nhạc & Quy Luật Cung / Nửa Cung Trên Cần Đàn',
+      summaryEn: 'Every fret on guitar equals 1 half-step (1 semitone). Only E–F and B–C have no sharp/flat between them.',
+      summaryVi: 'Mỗi ngăn đàn guitar tương ứng đúng nửa cung (1 semitone). Chỉ có 2 cặp Mi–Fa (E–F) và Si–Đô (B–C) cách nhau nửa cung, các cặp còn lại đều cách 1 cung (2 ngăn).',
+      bulletsEn: [
+        '12 chromatic notes: C – C#/Db – D – D#/Eb – E – F – F#/Gb – G – G#/Ab – A – A#/Bb – B.',
+        'Note naming on guitar: C (Đô), D (Rê), E (Mi), F (Fa), G (Sol), A (La), B (Si).',
+        'Moving +12 frets brings you back to the exact same note one octave higher.'
+      ],
+      bulletsVi: [
+        '12 nốt liên tiếp: C – C#/Db – D – D#/Eb – E – F – F#/Gb – G – G#/Ab – A – A#/Bb – B.',
+        'Ký hiệu quốc tế: C = Đô, D = Rê, E = Mi, F = Fa, G = Sol, A = La, B = Si.',
+        'Nhớ 2 cặp đặc biệt E–F và B–C cách 1 ngăn; các nốt tự nhiên khác cách 2 ngăn.'
+      ]
+    },
+    {
+      id: 'guide_scales',
+      titleEn: '2. Major & Minor Scale Formulas & Relative Keys',
+      titleVi: '2. Công Thức Âm Giai Trưởng / Thứ & Giọng Song Song',
+      summaryEn: 'A scale selects 7 musical notes from the 12 chromatic pitches using a fixed pattern of Whole (2 frets) and Half (1 fret) steps.',
+      summaryVi: 'Âm giai chọn ra 7 nốt thuận tai từ 12 nốt dựa trên bước nhảy 1 cung (T = 2 ngăn) và nửa cung (S = 1 ngăn).',
+      bulletsEn: [
+        'Major Scale formula: W – W – H – W – W – W – H (e.g. C Major: C D E F G A B).',
+        'Natural Minor formula: W – H – W – W – H – W – W (e.g. A Minor: A B C D E F G).',
+        'Relative Minor sits 3 semitones below Major (C ↔ Am, G ↔ Em, D ↔ Bm): they share the exact same 7 notes and chords!'
+      ],
+      bulletsVi: [
+        'Công thức Trưởng: 1 – 1 – ½ – 1 – 1 – 1 – ½ cung (VD Đô Trưởng: C D E F G A B).',
+        'Công thức Thứ tự nhiên: 1 – ½ – 1 – 1 – ½ – 1 – 1 cung (VD La Thứ: A B C D E F G).',
+        'Giọng Song Song (lùi 3 nửa cung): C ↔ Am, G ↔ Em, F ↔ Dm dùng chung hoàn toàn bộ 7 nốt và bộ hợp âm!'
+      ]
+    },
+    {
+      id: 'guide_chords',
+      titleEn: '3. Building Chords & The 6 Core Chords in Any Key',
+      titleVi: '3. Quy Luật Cấu Tạo Hợp Âm & Bộ 6 Hợp Âm Trong Một Tone',
+      summaryEn: 'Stack every other note of a scale (1st, 3rd, 5th) to create the 7 diatonic chords native to that key.',
+      summaryVi: 'Lấy xen kẽ các nốt bậc 1 – 3 – 5 trong âm giai sẽ tạo ra bộ 7 hợp âm tự nhiên luôn hòa quyện trong bài hát.',
+      bulletsEn: [
+        'Major Key pattern: I (Maj) – ii (min) – iii (min) – IV (Maj) – V (Maj) – vi (min) – vii° (dim).',
+        'Natural Minor Key pattern: i (min) – ii° (dim) – III (Maj) – iv (min) – v/V7 – VI (Maj) – VII (Maj).',
+        'Three harmonic roles: Tonic (I, vi, iii = home/rest), Subdominant (IV, ii = movement), Dominant (V, V7, vii° = tension wanting to resolve).'
+      ],
+      bulletsVi: [
+        'Giọng Trưởng: I (Trưởng) – ii (Thứ) – iii (Thứ) – IV (Trưởng) – V (Trưởng) – vi (Thứ) – vii° (Dim).',
+        'Giọng Thứ: i (Thứ) – ii° (Dim) – III (Trưởng) – iv (Thứ) – v hoặc V7 – VI (Trưởng) – VII (Trưởng).',
+        '3 chức năng chính: Chủ âm (I / i / vi: đứng yên), Hạ át (IV / ii: mở rộng), Át âm (V / V7: hút về chủ âm kết câu).'
+      ]
+    },
+    {
+      id: 'guide_detect_tone',
+      titleEn: '4. 3-Step Method to Detect Any Song’s Key & Pick a Capo',
+      titleVi: '4. Mẹo 3 Bước Tự Dò Tone Bài Hát & Kẹp Capo Cực Nhanh',
+      summaryEn: 'Combine bass notes, the ending chord, and chord-family matching to pinpoint a song’s key in seconds.',
+      summaryVi: 'Kết hợp nghe nốt trầm (bass), hợp âm kết bài và đối chiếu vòng bậc 5 để tìm ra tone bài hát chỉ trong vài giây.',
+      bulletsEn: [
+        'Step 1 — Listen to the resting/ending chord: 90% of songs begin or resolve firmly onto the Tonic (I or i).',
+        'Step 2 — Check Major vs Minor mood & Relative Pair: If chords are C, G, Am, F, check whether phrasing settles on C (bright) or Am (melancholic).',
+        'Step 3 — Spot V7 or Borrowed Chords: Seeing E7 alongside Am proves A Minor (harmonic V7). Use Capo so barre-heavy keys (Eb, Bb, F#) turn into C or G shapes!'
+      ],
+      bulletsVi: [
+        'Bước 1 — Nghe hợp âm về đích cuối đoạn điệp khúc: gần 90% bài hát hạ cánh vững vàng về Chủ âm (I hoặc i).',
+        'Bước 2 — Phân biệt Song Song: Cùng bộ {C, G, Am, F} nhưng câu hát kết ở C là Đô Trưởng, kết ở Am là La Thứ.',
+        'Bước 3 — Nhìn hợp âm chỉ điểm & Chọn Capo: Thấy E7 đi với Am → chắc chắn tone Am! Gặp bài nhiều phím đen (Eb, Bb) → kẹp Capo 1 hoặc 3 để đánh bộ C hoặc G.'
+      ]
     }
   ];
 
@@ -1720,12 +2791,22 @@
     PROGRESSIONS,
     CURRICULUM,
     PRACTICE_ROUTINES,
+    CIRCLE_OF_FIFTHS,
+    INTERVALS_TABLE,
+    CHORD_FORMULAS,
+    THEORY_PROGRESSIONS,
+    THEORY_GUIDES,
     midiToFreq,
     getNoteName,
     midiToNoteName,
     getFretMidi,
     transposeChordSymbol,
     getChordById,
+    resolveChordForSymbol,
+    buildMovableChordVoicing,
+    noteTokenToPc,
+    shouldPreferFlatsForKey,
+    getKeyDiatonicChords,
     analyzeChordTransition,
     getScaleById,
     getCagedWindow,
