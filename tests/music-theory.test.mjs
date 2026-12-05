@@ -124,9 +124,13 @@ test('Progressions, strumming patterns, curriculum, and practice routines cross-
   const validScaleIds = new Set(Data.SCALES.map((s) => s.id));
   const validProgIds = new Set(Data.PROGRESSIONS.map((p) => p.id));
 
-  assert.ok(Data.STRUM_PATTERNS.length >= 8);
-  assert.ok(Data.PROGRESSIONS.length >= 12);
+  assert.ok(Data.STRUM_PATTERNS.length >= 11);
+  assert.ok(Data.PROGRESSIONS.length >= 16);
+  for (const pat of Data.STRUM_PATTERNS) {
+    assert.ok(pat.nameVi && pat.nameVi.length > 0, `Strum pattern ${pat.id} has nameVi`);
+  }
   for (const p of Data.PROGRESSIONS) {
+    assert.ok(p.nameVi && p.nameVi.length > 0, `Progression ${p.id} has nameVi`);
     assert.ok(validPatternIds.has(p.patternId), `Invalid patternId ${p.patternId} in ${p.id}`);
     assert.ok(p.chords.length >= 2, `Progression ${p.id} too short`);
     for (const cid of p.chords) {
@@ -136,8 +140,16 @@ test('Progressions, strumming patterns, curriculum, and practice routines cross-
 
   let lessonCount = 0;
   for (const stage of Data.CURRICULUM) {
+    assert.ok(stage.titleVi && stage.titleVi.length > 0, `Stage ${stage.stage} has titleVi`);
     for (const lesson of stage.lessons) {
       lessonCount += 1;
+      assert.ok(lesson.title && lesson.title.length > 0, `Lesson ${lesson.id} has title`);
+      assert.ok(lesson.titleVi && lesson.titleVi.length > 0, `Lesson ${lesson.id} has titleVi`);
+      assert.ok(lesson.objectiveVi && lesson.objectiveVi.length > 0, `Lesson ${lesson.id} has objectiveVi`);
+      assert.ok(Array.isArray(lesson.stepsVi) && lesson.stepsVi.length > 0, `Lesson ${lesson.id} has stepsVi`);
+      if (stage.stage === 7) {
+        assert.ok(lesson.titleEn && lesson.titleEn.length > 0, `Stage 7 lesson ${lesson.id} has titleEn`);
+      }
       const { tab, params } = lesson.launchAction;
       assert.ok(['learn', 'analyzer', 'theory', 'chords', 'jam', 'fretboard', 'tuner', 'drills'].includes(tab));
       if (params.chordId) assert.ok(validChordIds.has(params.chordId));
@@ -150,6 +162,9 @@ test('Progressions, strumming patterns, curriculum, and practice routines cross-
   }
   assert.equal(lessonCount, 21);
   assert.equal(Data.PRACTICE_ROUTINES.length, 4);
+  for (const rt of Data.PRACTICE_ROUTINES) {
+    assert.ok(rt.nameVi && rt.nameVi.length > 0, `Routine ${rt.id} has nameVi`);
+  }
 });
 
 test('resolveChordForSymbol resolves enharmonics, slash chords, and builds valid movable voicings across 12 keys', () => {

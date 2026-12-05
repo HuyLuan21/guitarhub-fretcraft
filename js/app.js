@@ -58,7 +58,8 @@
     lang: saved.lang === 'en' ? 'en' : 'vi',
     activeTab: 'learn',
     activeClockMode: null, // 'jam' | 'metro' | 'switch_loop' | 'scale' | null
-    toneMode: saved.toneMode || 'acoustic',
+    toneMode: ['acoustic', 'electric', 'nylon', 'warm_lofi'].includes(saved.toneMode) ? saved.toneMode : 'acoustic',
+    reverbMode: ['room', 'hall', 'off'].includes(saved.reverbMode) ? saved.reverbMode : 'room',
     tuningId: Data.TUNINGS[saved.tuningId] ? saved.tuningId : 'standard',
     leftHanded: Boolean(saved.leftHanded),
     volume: saved.volume !== undefined ? Number(saved.volume) : 0.8,
@@ -86,6 +87,9 @@
     analyzerIsPlaying: false,
     analyzerOffsetSec: 0,
     analyzerPlayStartCtxSec: 0,
+    analyzerPlaybackRate: 1,
+    analyzerLoopA: null,
+    analyzerLoopB: null,
     analyzerSourceNode: null,
     analyzerRafId: null,
     analyzerCapo: 0,
@@ -162,6 +166,8 @@
     jamBpm: Data.PROGRESSIONS[0].bpm,
     jamLoop: true,
     jamClick: false,
+    jamCountIn: false,
+    jamCountInBeat: 0,
     jamCapo: 0,
     jamActiveBar: 0,
     jamActiveSlot: -1,
@@ -234,6 +240,7 @@
         JSON.stringify({
           lang: state.lang,
           toneMode: state.toneMode,
+          reverbMode: state.reverbMode,
           tuningId: state.tuningId,
           leftHanded: state.leftHanded,
           volume: state.volume,
@@ -263,7 +270,9 @@
 
     if (prevMode === 'jam') {
       state.jamActiveSlot = -1;
+      state.jamCountInBeat = 0;
       renderJamTransportState();
+      if (state.activeTab === 'jam') renderJamStage();
     } else if (prevMode === 'metro') {
       state.metroActiveBeat = -1;
       renderMetronomeState();
@@ -286,7 +295,7 @@
     persistState();
     const minEl = $('learn-stat-minutes');
     if (minEl) {
-      minEl.textContent = `${Math.floor(state.practiceSecondsToday / 60)} min`;
+      minEl.textContent = `${Math.floor(state.practiceSecondsToday / 60)} ${state.lang === 'vi' ? 'phút' : 'min'}`;
     }
   }
 
@@ -304,6 +313,9 @@
 
     const toneSel = $('global-tone-select');
     if (toneSel) toneSel.value = state.toneMode;
+
+    const revSel = $('global-reverb-select');
+    if (revSel) revSel.value = state.reverbMode;
 
     const tuningBtn = $('global-tuning-btn');
     if (tuningBtn) {
@@ -332,6 +344,7 @@
     }
 
     audio.setToneMode(state.toneMode);
+    audio.setReverbMode(state.reverbMode);
     audio.setVolume(state.volume);
     audio.setMuted(state.muted);
   }
@@ -520,14 +533,18 @@
 
   function renderRoutineSection() {
     const routine = getActiveRoutine();
+    const isVi = state.lang === 'vi';
     const sel = $('routine-select');
-    if (sel && sel.options.length === 0) {
+    if (sel && (sel.options.length === 0 || sel.dataset.lang !== state.lang)) {
+      sel.innerHTML = '';
       Data.PRACTICE_ROUTINES.forEach((r) => {
         const opt = document.createElement('option');
         opt.value = r.id;
-        opt.textContent = `${r.name} (${r.totalMinutes}m)`;
+        const rName = isVi ? r.nameVi || r.name : r.name;
+        opt.textContent = `${rName} (${r.totalMinutes}${isVi ? 'p' : 'm'})`;
         sel.appendChild(opt);
       });
+      sel.dataset.lang = state.lang;
     }
     if (sel) sel.value = routine.id;
 
@@ -541,7 +558,7 @@
     }
 
     const descEl = $('routine-desc');
-    if (descEl) descEl.textContent = routine.description;
+    if (descEl) descEl.textContent = isVi ? routine.descriptionVi || routine.description : routine.description;
 
     const listEl = $('routine-blocks-list');
     if (!listEl) return;
@@ -568,12 +585,13 @@
       });
 
       const title = document.createElement('span');
-      title.textContent = `${idx + 1}. ${blk.title}`;
+      const blkTitle = isVi ? blk.titleVi || blk.title : blk.title;
+      title.textContent = `${idx + 1}. ${blkTitle}`;
       title.style.fontWeight = idx === state.routineBlockIdx ? '700' : '500';
 
       const dur = document.createElement('span');
       dur.className = 'fc-badge';
-      dur.textContent = `${blk.minutes}m`;
+      dur.textContent = `${blk.minutes}${isVi ? 'p' : 'm'}`;
 
       left.appendChild(chk);
       left.appendChild(title);
@@ -596,13 +614,18 @@
   }
 
   function renderLearnTab() {
+    const isVi = state.lang === 'vi';
     const totalLessons = Data.CURRICULUM.reduce((acc, st) => acc + st.lessons.length, 0);
     const doneCount = state.completedLessons.size;
 
     const minEl = $('learn-stat-minutes');
-    if (minEl) minEl.textContent = `${Math.floor(state.practiceSecondsToday / 60)} min`;
+    if (minEl) minEl.textContent = `${Math.floor(state.practiceSecondsToday / 60)} ${isVi ? 'phút' : 'min'}`;
     const streakEl = $('learn-stat-streak');
-    if (streakEl) streakEl.textContent = `${state.streakDays} day${state.streakDays === 1 ? '' : 's'}`;
+    if (streakEl) {
+      streakEl.textContent = isVi
+        ? `${state.streakDays} ngày`
+        : `${state.streakDays} day${state.streakDays === 1 ? '' : 's'}`;
+    }
     const compEl = $('learn-stat-completed');
     if (compEl) compEl.textContent = `${doneCount} / ${totalLessons} ${t('lessonsDoneSuffix')}`;
 
@@ -624,7 +647,7 @@
         btn.type = 'button';
         btn.id = `stage-pill-${st.stage}`;
         btn.className = `fc-btn fc-btn-sm fc-btn-pill${state.activeStage === st.stage ? ' is-selected' : ''}`;
-        btn.textContent = `Stage ${st.stage} (${doneInStage}/${st.lessons.length})`;
+        btn.textContent = `${isVi ? 'Chặng' : 'Stage'} ${st.stage} (${doneInStage}/${st.lessons.length})`;
         btn.addEventListener('click', () => {
           state.activeStage = st.stage;
           renderLearnTab();
@@ -634,10 +657,12 @@
     }
 
     const stageObj = Data.CURRICULUM.find((s) => s.stage === state.activeStage) || Data.CURRICULUM[0];
+    const stTitle = isVi ? stageObj.titleVi || stageObj.title : stageObj.titleEn || stageObj.title;
+    const stGoal = isVi ? stageObj.goalVi || stageObj.goal : stageObj.goalEn || stageObj.goal;
     const titleEl = $('curriculum-stage-title');
-    if (titleEl) titleEl.textContent = `Stage ${stageObj.stage}: ${stageObj.title}`;
+    if (titleEl) titleEl.textContent = `${isVi ? 'Chặng' : 'Stage'} ${stageObj.stage}: ${stTitle}`;
     const goalEl = $('curriculum-stage-goal');
-    if (goalEl) goalEl.textContent = stageObj.goal;
+    if (goalEl) goalEl.textContent = stGoal;
 
     const gridEl = $('curriculum-lessons-grid');
     if (!gridEl) return;
@@ -645,6 +670,13 @@
 
     stageObj.lessons.forEach((lesson) => {
       const isDone = state.completedLessons.has(lesson.id);
+      const lTitle = isVi ? lesson.titleVi || lesson.title : lesson.titleEn || lesson.title;
+      const lDur = isVi ? lesson.durationVi || lesson.duration : lesson.duration;
+      const lObj = isVi ? lesson.objectiveVi || lesson.objective : lesson.objectiveEn || lesson.objective;
+      const lSteps = isVi ? lesson.stepsVi || lesson.steps : lesson.stepsEn || lesson.steps;
+      const lFix = isVi ? lesson.mistakeFixVi || lesson.mistakeFix : lesson.mistakeFixEn || lesson.mistakeFix;
+      const lLaunch = isVi ? lesson.launchLabelVi || lesson.launchLabel : lesson.launchLabelEn || lesson.launchLabel;
+
       const card = document.createElement('article');
       card.className = 'fc-card';
       card.style.display = 'flex';
@@ -662,23 +694,23 @@
       const h3 = document.createElement('h3');
       h3.className = 'fc-section-title';
       h3.style.margin = '0';
-      h3.textContent = lesson.title;
+      h3.textContent = lTitle;
       const badge = document.createElement('span');
       badge.className = `fc-badge${isDone ? ' fc-badge-success' : ''}`;
-      badge.textContent = isDone ? t('lessonCompleted') : lesson.duration;
+      badge.textContent = isDone ? t('lessonCompleted') : lDur;
       hdr.appendChild(h3);
       hdr.appendChild(badge);
 
       const objP = document.createElement('p');
       objP.className = 'fc-muted';
       objP.style.margin = '0';
-      objP.textContent = lesson.objective;
+      objP.textContent = lObj;
 
       const ul = document.createElement('ol');
       ul.style.margin = '4px 0';
       ul.style.paddingLeft = '18px';
       ul.style.fontSize = '13px';
-      lesson.steps.forEach((step) => {
+      lSteps.forEach((step) => {
         const li = document.createElement('li');
         li.style.marginBottom = '4px';
         li.textContent = step;
@@ -689,7 +721,7 @@
       fixBox.className = 'fc-surface-inset';
       fixBox.style.fontSize = '12px';
       fixBox.style.color = 'var(--muted-foreground)';
-      fixBox.textContent = lesson.mistakeFix;
+      fixBox.textContent = lFix;
 
       top.appendChild(hdr);
       top.appendChild(objP);
@@ -719,7 +751,7 @@
       launchBtn.type = 'button';
       launchBtn.id = `lesson-launch-${lesson.id}`;
       launchBtn.className = 'fc-btn fc-btn-sm fc-btn-primary';
-      launchBtn.textContent = `${lesson.launchLabel} →`;
+      launchBtn.textContent = `${lLaunch} →`;
       launchBtn.addEventListener('click', () => launchAction(lesson.launchAction));
 
       actions.appendChild(doneBtn);
@@ -798,7 +830,7 @@
       if (filtered.length === 0) {
         const empty = document.createElement('p');
         empty.className = 'fc-muted';
-        empty.textContent = 'No matching chords found.';
+        empty.textContent = state.lang === 'vi' ? 'Không tìm thấy hợp âm phù hợp.' : 'No matching chords found.';
         listHost.appendChild(empty);
       } else {
         filtered.forEach((ch) => {
@@ -842,7 +874,10 @@
     if (capoBadge) {
       if (state.chordCapo > 0) {
         const sounding = Data.transposeChordSymbol(chord.symbol, state.chordCapo);
-        capoBadge.textContent = `Capo ${state.chordCapo} → Sounds as ${sounding}`;
+        capoBadge.textContent =
+          state.lang === 'vi'
+            ? `Capo ${state.chordCapo} → Vang thành ${sounding}`
+            : `Capo ${state.chordCapo} → Sounds as ${sounding}`;
         capoBadge.classList.remove('fc-hidden');
       } else {
         capoBadge.classList.add('fc-hidden');
@@ -884,7 +919,7 @@
           const s = Number(el.getAttribute('data-pluck-string'));
           if (voicing.frets[s] >= 0) {
             const midi = tuning.midi[s] + voicing.frets[s] + state.chordCapo;
-            audio.pluckNote(midi, { gain: 0.78 });
+            audio.pluckNote(midi, { gain: 0.78, stringIdx: s });
             recordPracticeActivity(2);
           }
         };
@@ -908,7 +943,10 @@
         }
       }
       const formula = chord.intervals.map((i) => Data.INTERVAL_LABELS[i]).join(' - ');
-      tonesEl.textContent = `Formula: ${formula}   |   Strings sounding: ${notes.join(' · ')}`;
+      tonesEl.textContent =
+        state.lang === 'vi'
+          ? `Công thức: ${formula}   |   Các dây vang: ${notes.join(' · ')}`
+          : `Formula: ${formula}   |   Strings sounding: ${notes.join(' · ')}`;
     }
 
     const tipEl = $('chord-tip-readout');
@@ -1010,6 +1048,7 @@
   }
 
   function renderSwitchDrillState() {
+    const isVi = state.lang === 'vi';
     const timerEl = $('switch-drill-timer');
     if (timerEl) timerEl.textContent = `${state.drillSecondsLeft}s`;
     const countEl = $('switch-drill-count');
@@ -1017,9 +1056,9 @@
     const bestEl = $('switch-drill-best');
     const best = state.bestSwitches[getSwitchPairKey()] || 0;
     if (bestEl) {
-      let tier = 'Building';
-      if (best >= 60) tier = 'Fluent (60+)';
-      else if (best >= 30) tier = 'Solid (30+)';
+      let tier = isVi ? 'Đang tập' : 'Building';
+      if (best >= 60) tier = isVi ? 'Thành thạo (60+)' : 'Fluent (60+)';
+      else if (best >= 30) tier = isVi ? 'Tốt (30+)' : 'Solid (30+)';
       bestEl.textContent = `${best} (${tier})`;
     }
     const startBtn = $('switch-drill-start-btn');
@@ -1092,6 +1131,7 @@
   }
 
   function renderSwitchLoopState() {
+    const isVi = state.lang === 'vi';
     const bpmRange = $('switch-bpm-range');
     const bpmVal = $('switch-bpm-val');
     const beatsSel = $('switch-beats-select');
@@ -1112,8 +1152,11 @@
       loopBtn.classList.toggle('fc-btn-primary', !isRunning);
     }
     if (statusEl) {
+      const sym = state.switchActiveSide === 'A' ? state.switchChordA : state.switchChordB;
       statusEl.textContent = isRunning
-        ? `Playing ${state.switchActiveSide === 'A' ? state.switchChordA : state.switchChordB} (Beat ${state.switchBeatInChord + 1}/${state.switchBeatsPerChord})`
+        ? isVi
+          ? `Đang chạy ${sym} (Phách ${state.switchBeatInChord + 1}/${state.switchBeatsPerChord})`
+          : `Playing ${sym} (Beat ${state.switchBeatInChord + 1}/${state.switchBeatsPerChord})`
         : t('switchReady');
     }
     if (cardA) cardA.style.borderColor = isRunning && state.switchActiveSide === 'A' ? 'var(--primary)' : '';
@@ -1175,7 +1218,7 @@
     const prog = Data.PROGRESSIONS.find((p) => p.id === id) || Data.PROGRESSIONS[0];
     state.jamProgressionId = prog.id;
     state.jamChords = prog.chords.slice();
-    state.jamNotes = prog.notes;
+    state.jamNotes = state.lang === 'vi' ? prog.notesVi || prog.notes : prog.notes;
     state.jamBpm = prog.bpm;
     loadJamPattern(prog.patternId);
     state.jamActiveBar = 0;
@@ -1188,28 +1231,35 @@
   }
 
   function renderJamTab() {
+    const isVi = state.lang === 'vi';
     const progSel = $('jam-progression-select');
     if (progSel) {
-      if (progSel.options.length === 0) {
+      if (progSel.options.length === 0 || progSel.dataset.lang !== state.lang) {
+        progSel.innerHTML = '';
         Data.PROGRESSIONS.forEach((p) => {
           const opt = document.createElement('option');
           opt.value = p.id;
-          opt.textContent = `${p.name} (${p.genre})`;
+          const pName = isVi ? p.nameVi || p.name : p.name;
+          opt.textContent = `${pName} (${p.genre})`;
           progSel.appendChild(opt);
         });
+        progSel.dataset.lang = state.lang;
       }
       progSel.value = state.jamProgressionId;
     }
 
     const patSel = $('jam-pattern-select');
     if (patSel) {
-      if (patSel.options.length === 0) {
+      if (patSel.options.length === 0 || patSel.dataset.lang !== state.lang) {
+        patSel.innerHTML = '';
         Data.STRUM_PATTERNS.forEach((pat) => {
           const opt = document.createElement('option');
           opt.value = pat.id;
-          opt.textContent = `${pat.name} (${pat.timeSig})`;
+          const patName = isVi ? pat.nameVi || pat.name : pat.name;
+          opt.textContent = `${patName} (${pat.timeSig})`;
           patSel.appendChild(opt);
         });
+        patSel.dataset.lang = state.lang;
       }
       patSel.value = state.jamPatternId;
     }
@@ -1229,30 +1279,51 @@
     if (loopBtn) loopBtn.classList.toggle('is-selected', state.jamLoop);
     const clickBtn = $('jam-click-btn');
     if (clickBtn) clickBtn.classList.toggle('is-selected', state.jamClick);
+    const countInBtn = $('jam-countin-btn');
+    if (countInBtn) countInBtn.classList.toggle('is-selected', state.jamCountIn);
 
+    const activeProg = Data.PROGRESSIONS.find((p) => p.id === state.jamProgressionId);
     const notesEl = $('jam-progression-notes');
-    if (notesEl) notesEl.textContent = state.jamNotes || 'Custom chord progression — click any bar to preview or jump.';
+    if (notesEl) {
+      const localizedDefault = activeProg ? (isVi ? activeProg.notesVi || activeProg.notes : activeProg.notes) : '';
+      notesEl.textContent =
+        state.jamNotes ||
+        localizedDefault ||
+        (isVi ? 'Chuỗi hợp âm tự chọn — nhấp ô bất kỳ để nghe hoặc nhảy tới.' : 'Custom chord progression — click any bar to preview or jump.');
+    }
 
     const pat = Data.getStrumPatternById(state.jamPatternId);
     const feelEl = $('jam-pattern-feel');
-    if (feelEl) feelEl.textContent = `${pat.feel} Click any slot above to customize (↓ / ↑ / × / B / ·).`;
+    if (feelEl) {
+      const feelTxt = isVi ? pat.feelVi || pat.feel : pat.feel;
+      const clickHint = isVi
+        ? 'Nhấp vào từng ô phía trên để đổi kiểu (↓ / ↑ / × / B / ♫ / ③ / ② / ① / ·).'
+        : 'Click any slot above to customize (↓ / ↑ / × / B / ♫ / ③ / ② / ① / ·).';
+      feelEl.textContent = `${feelTxt} ${clickHint}`;
+    }
 
     renderJamStage();
     renderJamTransportState();
   }
 
   function renderJamStage() {
+    const isVi = state.lang === 'vi';
     const chords = state.jamChords.length ? state.jamChords : ['G'];
     const currIdx = Math.min(state.jamActiveBar, chords.length - 1);
     const nextIdx = (currIdx + 1) % chords.length;
     const currChord = Data.getChordById(chords[currIdx]);
     const nextChord = Data.getChordById(chords[nextIdx]);
     const tuning = Data.TUNINGS[state.tuningId];
+    const pat = Data.getStrumPatternById(state.jamPatternId);
 
     const currSym = $('jam-current-symbol');
     if (currSym) {
-      const disp = state.jamCapo > 0 ? Data.transposeChordSymbol(currChord.symbol, state.jamCapo) : currChord.symbol;
-      currSym.textContent = state.jamCapo > 0 ? `${currChord.symbol} (${disp})` : currChord.symbol;
+      if (state.activeClockMode === 'jam' && state.jamCountInBeat > 0) {
+        currSym.textContent = isVi ? `Đếm ${state.jamCountInBeat}` : `Count ${state.jamCountInBeat}`;
+      } else {
+        const disp = state.jamCapo > 0 ? Data.transposeChordSymbol(currChord.symbol, state.jamCapo) : currChord.symbol;
+        currSym.textContent = state.jamCapo > 0 ? `${currChord.symbol} (${disp})` : currChord.symbol;
+      }
     }
 
     const nextSym = $('jam-next-symbol');
@@ -1295,7 +1366,7 @@
         const barNum = document.createElement('span');
         barNum.style.fontSize = '12px';
         barNum.style.opacity = '0.8';
-        barNum.textContent = `Bar ${idx + 1}`;
+        barNum.textContent = `${isVi ? 'Ô' : 'Bar'} ${idx + 1}`;
 
         const sym = document.createElement('span');
         sym.style.fontSize = '15px';
@@ -1338,11 +1409,11 @@
       });
     }
 
-    // Strum rail SVG
+    // Strum / fingerpicking rail SVG
     const railHost = $('jam-strum-rail-host');
     if (railHost) {
-      railHost.innerHTML = SVG.renderStrumRailSVG({ slots: state.jamSlots }, state.jamActiveSlot, true);
-      const cycle = ['D', 'U', 'x', 'B', '-'];
+      railHost.innerHTML = SVG.renderStrumRailSVG({ slots: state.jamSlots, timeSig: pat.timeSig }, state.jamActiveSlot, true);
+      const cycle = ['D', 'U', 'x', 'B', 'P', '3', '2', '1', '-'];
       railHost.querySelectorAll('[data-strum-slot]').forEach((el) => {
         const toggleSlot = () => {
           const idx = Number(el.getAttribute('data-strum-slot'));
@@ -1364,12 +1435,14 @@
     // Beat dots
     const beatHost = $('jam-beat-dots');
     if (beatHost) {
-      const beatsPerBar = Math.max(1, Math.floor(state.jamSlots.length / 2));
+      const isSixEight = pat.timeSig === '6/8';
+      const beatsPerBar = isSixEight ? state.jamSlots.length : Math.max(1, Math.floor(state.jamSlots.length / 2));
       beatHost.innerHTML = '';
       for (let b = 0; b < beatsPerBar; b += 1) {
         const dot = document.createElement('span');
         const isCurrent = state.activeClockMode === 'jam' && state.jamActiveBeat === b;
-        dot.className = `fc-beat-dot${b === 0 ? ' is-downbeat' : ''}${isCurrent ? ' is-active' : ''}`;
+        const isAccentBeat = b === 0 || (isSixEight && b === 3);
+        dot.className = `fc-beat-dot${isAccentBeat ? ' is-downbeat' : ''}${isCurrent ? ' is-active' : ''}`;
         beatHost.appendChild(dot);
       }
     }
@@ -1393,26 +1466,39 @@
     if (!state.jamChords.length) return;
     state.activeClockMode = 'jam';
     const slotsPerBar = state.jamSlots.length;
+    const pat = Data.getStrumPatternById(state.jamPatternId);
+    const isSixEight = pat.timeSig === '6/8';
+    const countInSteps = state.jamCountIn ? slotsPerBar : 0;
     const startBarOffset = state.jamActiveBar;
+    state.jamCountInBeat = countInSteps > 0 ? 1 : 0;
 
     scheduler.start(
       state.jamBpm,
       2, // 8th-note grid
       (stepIdx, stepTime) => {
+        if (stepIdx < countInSteps) {
+          if (isSixEight ? (stepIdx % 3 === 0 || stepIdx < 6) : stepIdx % 2 === 0) {
+            const accent = stepIdx === 0 || (isSixEight && stepIdx === 3) ? 2 : 1;
+            audio.playMetronomeClick(accent, stepTime);
+          }
+          return;
+        }
+
+        const effStep = stepIdx - countInSteps;
         const totalBars = state.jamChords.length;
-        const barNumber = startBarOffset + Math.floor(stepIdx / slotsPerBar);
+        const barNumber = startBarOffset + Math.floor(effStep / slotsPerBar);
         if (!state.jamLoop && barNumber >= startBarOffset + totalBars) {
           return;
         }
         const barIdx = barNumber % totalBars;
-        const slotIdx = stepIdx % slotsPerBar;
+        const slotIdx = effStep % slotsPerBar;
         const sym = state.jamSlots[slotIdx];
         const chord = Data.getChordById(state.jamChords[barIdx]);
         const voicing = chord.voicings[0];
         const tuning = Data.TUNINGS[state.tuningId];
         const isFirstSlotOfBar = slotIdx === 0;
 
-        if (state.jamClick && slotIdx % 2 === 0) {
+        if (state.jamClick && (isSixEight ? slotIdx % 3 === 0 : slotIdx % 2 === 0)) {
           audio.playMetronomeClick(slotIdx === 0 ? 2 : 1, stepTime);
         }
 
@@ -1429,16 +1515,29 @@
             time: stepTime,
             direction: 'up',
             capo: state.jamCapo,
-            gain: 0.45,
+            gain: 0.44,
             dampPrevious: false
           });
         } else if (sym === 'B') {
-          audio.strumChord(voicing.frets, tuning.midi, {
+          audio.pluckStringInChord(voicing.frets, tuning.midi, 'bass', {
             time: stepTime,
-            direction: 'bass',
             capo: state.jamCapo,
-            gain: 0.75,
+            gain: isFirstSlotOfBar ? 0.76 : 0.68,
             dampPrevious: isFirstSlotOfBar
+          });
+        } else if (sym === '3' || sym === '2' || sym === '1') {
+          audio.pluckStringInChord(voicing.frets, tuning.midi, Number(sym), {
+            time: stepTime,
+            capo: state.jamCapo,
+            gain: sym === '1' ? 0.66 : 0.56,
+            dampPrevious: false
+          });
+        } else if (sym === 'P') {
+          audio.pluckStringInChord(voicing.frets, tuning.midi, 'pinch', {
+            time: stepTime,
+            capo: state.jamCapo,
+            gain: 0.68,
+            dampPrevious: false
           });
         } else if (sym === 'x') {
           audio.strumChord(voicing.frets, tuning.midi, {
@@ -1449,16 +1548,25 @@
         }
       },
       (stepIdx) => {
+        if (stepIdx < countInSteps) {
+          state.jamCountInBeat = isSixEight ? stepIdx + 1 : Math.floor(stepIdx / 2) + 1;
+          state.jamActiveSlot = stepIdx;
+          state.jamActiveBeat = isSixEight ? stepIdx : Math.floor(stepIdx / 2);
+          renderJamStage();
+          return;
+        }
+        state.jamCountInBeat = 0;
+        const effStep = stepIdx - countInSteps;
         const totalBars = state.jamChords.length;
-        const barNumber = startBarOffset + Math.floor(stepIdx / slotsPerBar);
+        const barNumber = startBarOffset + Math.floor(effStep / slotsPerBar);
         if (!state.jamLoop && barNumber >= startBarOffset + totalBars) {
           stopAllClocks();
           return;
         }
         state.jamActiveBar = barNumber % totalBars;
-        state.jamActiveSlot = stepIdx % slotsPerBar;
-        state.jamActiveBeat = Math.floor(state.jamActiveSlot / 2);
-        if (stepIdx % 8 === 0) recordPracticeActivity(3);
+        state.jamActiveSlot = effStep % slotsPerBar;
+        state.jamActiveBeat = isSixEight ? state.jamActiveSlot : Math.floor(state.jamActiveSlot / 2);
+        if (effStep % 8 === 0) recordPracticeActivity(3);
         renderJamStage();
       }
     );
@@ -1519,7 +1627,7 @@
       overlaySel.innerHTML = '';
       const noneOpt = document.createElement('option');
       noneOpt.value = '-1';
-      noneOpt.textContent = 'Overlay: None';
+      noneOpt.textContent = state.lang === 'vi' ? 'Lớp phủ: Tắt' : 'Overlay: None';
       overlaySel.appendChild(noneOpt);
       triads.forEach((tr, idx) => {
         const opt = document.createElement('option');
@@ -1567,6 +1675,7 @@
 
     host.querySelectorAll('[data-fret-string]').forEach((el) => {
       const handlePluck = () => {
+        const isVi = state.lang === 'vi';
         const s = Number(el.getAttribute('data-fret-string'));
         const f = Number(el.getAttribute('data-fret-num'));
         const midi = Data.getFretMidi(s, f, state.tuningId, state.fbCapo);
@@ -1575,7 +1684,7 @@
         const interval = ((midi % 12) - state.fbRoot + 12) % 12;
         const intLabel = Data.INTERVAL_LABELS[interval];
 
-        audio.pluckNote(midi, { gain: 0.75 });
+        audio.pluckNote(midi, { gain: 0.75, stringIdx: s });
         recordPracticeActivity(2);
 
         state.fbActiveNote = { stringIdx: s, fret: f, label: info.note };
@@ -1587,8 +1696,16 @@
         const degEl = $('fb-active-degree');
         if (noteEl) noteEl.textContent = info.full;
         if (freqEl) freqEl.textContent = `${freq.toFixed(1)} Hz`;
-        if (posEl) posEl.textContent = `String ${6 - s} · Fret ${f}${state.fbCapo ? ` (+${state.fbCapo} capo)` : ''}`;
-        if (degEl) degEl.textContent = `Interval from ${Data.getNoteName(state.fbRoot)}: ${intLabel}`;
+        if (posEl) {
+          posEl.textContent = isVi
+            ? `Dây ${6 - s} · Ngăn ${f}${state.fbCapo ? ` (Capo +${state.fbCapo})` : ''}`
+            : `String ${6 - s} · Fret ${f}${state.fbCapo ? ` (+${state.fbCapo} capo)` : ''}`;
+        }
+        if (degEl) {
+          degEl.textContent = isVi
+            ? `Quãng từ ${Data.getNoteName(state.fbRoot)}: ${intLabel}`
+            : `Interval from ${Data.getNoteName(state.fbRoot)}: ${intLabel}`;
+        }
       };
 
       el.addEventListener('click', handlePluck);
@@ -1640,9 +1757,10 @@
       2,
       (stepIdx, stepTime) => {
         const note = sequence[stepIdx % sequence.length];
-        audio.pluckNote(note.midi + state.fbCapo, { time: stepTime, gain: 0.72, duration: 1.4 });
+        audio.pluckNote(note.midi + state.fbCapo, { time: stepTime, gain: 0.72, duration: 1.4, stringIdx: note.stringIdx });
       },
       (stepIdx) => {
+        const isVi = state.lang === 'vi';
         const note = sequence[stepIdx % sequence.length];
         state.fbActiveNote = { stringIdx: note.stringIdx, fret: note.fret, label: note.noteName };
         const info = Data.midiToNoteName(note.midi + state.fbCapo);
@@ -1652,8 +1770,8 @@
         const degEl = $('fb-active-degree');
         if (noteEl) noteEl.textContent = info.full;
         if (freqEl) freqEl.textContent = `${Data.midiToFreq(note.midi + state.fbCapo).toFixed(1)} Hz`;
-        if (posEl) posEl.textContent = `String ${6 - note.stringIdx} · Fret ${note.fret}`;
-        if (degEl) degEl.textContent = `Scale degree ${note.degree} (${note.intervalLabel})`;
+        if (posEl) posEl.textContent = `${isVi ? 'Dây' : 'String'} ${6 - note.stringIdx} · ${isVi ? 'Ngăn' : 'Fret'} ${note.fret}`;
+        if (degEl) degEl.textContent = `${isVi ? 'Bậc' : 'Scale degree'} ${note.degree} (${note.intervalLabel})`;
         if (stepIdx % 4 === 0) recordPracticeActivity(2);
         renderFretboardSVGHost();
       }
@@ -1699,6 +1817,7 @@
   }
 
   function renderTunerLiveBox() {
+    const isVi = state.lang === 'vi';
     const info = state.tunerLiveInfo;
     const isActive = Boolean(info);
     const gaugeHost = $('tuner-gauge-host');
@@ -1722,10 +1841,13 @@
         centsEl.textContent = '0¢';
         centsEl.className = 'fc-badge fc-mono';
       } else if (info.isInTune) {
-        centsEl.textContent = `In Tune (${info.cents >= 0 ? '+' : ''}${info.cents}¢)`;
+        centsEl.textContent = `${isVi ? 'Chuẩn' : 'In Tune'} (${info.cents >= 0 ? '+' : ''}${info.cents}¢)`;
         centsEl.className = 'fc-badge fc-badge-success fc-mono';
       } else {
-        const dir = info.cents < 0 ? 'Flat · Tune Up' : 'Sharp · Tune Down';
+        const dir =
+          info.cents < 0
+            ? isVi ? 'Thấp · Vặn tăng lên' : 'Flat · Tune Up'
+            : isVi ? 'Cao · Chùng xuống' : 'Sharp · Tune Down';
         centsEl.textContent = `${info.cents >= 0 ? '+' : ''}${info.cents}¢ (${dir})`;
         centsEl.className = `fc-badge ${Math.abs(info.cents) <= 18 ? 'fc-badge-warning' : 'fc-badge-error'} fc-mono`;
       }
@@ -1735,7 +1857,15 @@
     }
 
     const statusEl = $('tuner-status-banner');
-    if (statusEl) statusEl.textContent = state.tunerStatusMsg;
+    if (statusEl) {
+      if (!state.tunerMicActive && state.tunerStatusMsg.startsWith('Microphone idle')) {
+        statusEl.textContent = isVi
+          ? 'Micro đang nghỉ — bấm Bật Micro Lên Dây hoặc nhấn các dây chuẩn bên dưới.'
+          : state.tunerStatusMsg;
+      } else {
+        statusEl.textContent = state.tunerStatusMsg;
+      }
+    }
 
     const micBtn = $('tuner-mic-btn');
     if (micBtn) {
@@ -1758,12 +1888,13 @@
     const tuning = Data.TUNINGS[state.tuningId];
     state.tunerRepeatStringIdx = sIdx;
     const midi = tuning.midi[sIdx];
-    audio.pluckNote(midi, { gain: 0.82, duration: 2.8 });
+    audio.pluckNote(midi, { gain: 0.82, duration: 2.8, stringIdx: sIdx });
     recordPracticeActivity(2);
     renderTunerPegs();
   }
 
   function renderTunerPegs() {
+    const isVi = state.lang === 'vi';
     const tuning = Data.TUNINGS[state.tuningId];
     const pegRow = $('tuner-peg-row');
     if (!pegRow) return;
@@ -1779,7 +1910,7 @@
       const strNum = document.createElement('span');
       strNum.style.fontSize = '12px';
       strNum.style.opacity = '0.78';
-      strNum.textContent = `Str ${6 - s}`;
+      strNum.textContent = `${isVi ? 'Dây' : 'Str'} ${6 - s}`;
 
       const noteLbl = document.createElement('span');
       noteLbl.style.fontSize = '15px';
@@ -1909,13 +2040,14 @@
     state.quizAnswered = false;
 
     if (autoPlay) {
-      audio.pluckNote(midi, { gain: 0.78 });
+      audio.pluckNote(midi, { gain: 0.78, stringIdx: s });
     }
     renderDrillsTab();
   }
 
   function submitFretboardAnswer(guessPc) {
     if (!state.quizTarget || state.quizAnswered) return;
+    const isVi = state.lang === 'vi';
     state.quizAnswered = true;
     state.quizTotal += 1;
     const isCorrect = guessPc === state.quizTarget.pc;
@@ -1935,12 +2067,16 @@
 
     persistState();
     recordPracticeActivity(4);
-    audio.pluckNote(state.quizTarget.midi, { gain: 0.78 });
+    audio.pluckNote(state.quizTarget.midi, { gain: 0.78, stringIdx: sIdx });
 
     const fbEl = $('quiz-feedback');
     if (fbEl) {
       fbEl.textContent = isCorrect
-        ? `Correct! String ${6 - sIdx}, Fret ${state.quizTarget.fret} is ${state.quizTarget.noteName}.`
+        ? isVi
+          ? `Chính xác! Dây ${6 - sIdx}, Ngăn ${state.quizTarget.fret} là ${state.quizTarget.noteName}.`
+          : `Correct! String ${6 - sIdx}, Fret ${state.quizTarget.fret} is ${state.quizTarget.noteName}.`
+        : isVi
+        ? `Chưa đúng — Dây ${6 - sIdx}, Ngăn ${state.quizTarget.fret} là ${state.quizTarget.noteName}.`
         : `Not quite — String ${6 - sIdx}, Fret ${state.quizTarget.fret} is ${state.quizTarget.noteName}.`;
       fbEl.className = `fc-badge ${isCorrect ? 'fc-badge-success' : 'fc-badge-error'}`;
     }
@@ -1949,6 +2085,7 @@
   }
 
   function renderQuizStatsAndBoard() {
+    const isVi = state.lang === 'vi';
     const streakEl = $('quiz-streak');
     const bestEl = $('quiz-best');
     const accEl = $('quiz-accuracy');
@@ -1985,7 +2122,7 @@
         const item = document.createElement('div');
         item.className = 'fc-surface-inset';
         item.style.fontSize = '12px';
-        item.textContent = `Str ${6 - s}: ${st.t > 0 ? `${pct}% (${st.c}/${st.t})` : '—'}`;
+        item.textContent = `${isVi ? 'Dây' : 'Str'} ${6 - s}: ${st.t > 0 ? `${pct}% (${st.c}/${st.t})` : '—'}`;
         statsEl.appendChild(item);
       }
     }
@@ -2072,6 +2209,7 @@
 
   function submitEarAnswer(choiceId) {
     if (!state.earTarget || state.earAnswered) return;
+    const isVi = state.lang === 'vi';
     state.earAnswered = true;
     state.earTotal += 1;
     const isCorrect = choiceId === state.earTarget.item.id;
@@ -2086,8 +2224,8 @@
     const fb = $('ear-feedback');
     if (fb) {
       fb.textContent = isCorrect
-        ? `Correct! ${state.earTarget.rootName} ${state.earTarget.item.label} — ${state.earTarget.item.tip}`
-        : `It was ${state.earTarget.rootName} ${state.earTarget.item.label} — ${state.earTarget.item.tip}`;
+        ? `${isVi ? 'Chính xác!' : 'Correct!'} ${state.earTarget.rootName} ${state.earTarget.item.label} — ${state.earTarget.item.tip}`
+        : `${isVi ? 'Đáp án đúng:' : 'It was'} ${state.earTarget.rootName} ${state.earTarget.item.label} — ${state.earTarget.item.tip}`;
       fb.className = `fc-badge ${isCorrect ? 'fc-badge-success' : 'fc-badge-error'}`;
     }
 
@@ -2297,6 +2435,7 @@
   }
 
   function renderDrillsTab() {
+    const isVi = state.lang === 'vi';
     const mode = state.drillsSubMode;
     const fbBtn = $('drills-sub-fretboard');
     const earBtn = $('drills-sub-ear');
@@ -2318,7 +2457,9 @@
       if (scopeSel) scopeSel.value = state.quizScope;
       const fbEl = $('quiz-feedback');
       if (fbEl && !state.quizAnswered) {
-        fbEl.textContent = 'Identify the highlighted note on the fretboard.';
+        fbEl.textContent = isVi
+          ? 'Đoán tên nốt đang được đánh dấu trên cần đàn.'
+          : 'Identify the highlighted note on the fretboard.';
         fbEl.className = 'fc-badge';
       }
       renderQuizStatsAndBoard();
@@ -2357,7 +2498,9 @@
 
       const fb = $('ear-feedback');
       if (fb && !state.earAnswered) {
-        fb.textContent = 'Press Play to hear the target, then choose the matching sound.';
+        fb.textContent = isVi
+          ? 'Bấm nút Nghe bên trên rồi chọn đúng tính chất hợp âm / quãng.'
+          : 'Press Play to hear the target, then choose the matching sound.';
         fb.className = 'fc-badge';
       }
 
@@ -2726,6 +2869,8 @@
     state.analyzerAudioRes = Analyzer.analyzeAudioSamples([rec.samples], rec.sampleRate);
     state.analyzerOffsetSec = 0;
     state.analyzerCapo = 0;
+    state.analyzerLoopA = null;
+    state.analyzerLoopB = null;
     state.analyzerStatusText = t('anStatusDone', {
       file: state.analyzerFileName,
       dur: state.analyzerAudioRes.durationSec.toFixed(1),
@@ -2832,6 +2977,8 @@
       state.analyzerAudioRes = Analyzer.analyzeAudioSamples(channels, decoded.sampleRate);
       state.analyzerOffsetSec = 0;
       state.analyzerCapo = 0;
+      state.analyzerLoopA = null;
+      state.analyzerLoopB = null;
       state.analyzerStatusText = t('anStatusDone', {
         file: resolvedTitle,
         dur: state.analyzerAudioRes.durationSec.toFixed(1),
@@ -2856,7 +3003,7 @@
       return state.analyzerOffsetSec;
     }
     const elapsed = audio.ctx.currentTime - state.analyzerPlayStartCtxSec;
-    return state.analyzerOffsetSec + Math.max(0, elapsed);
+    return state.analyzerOffsetSec + Math.max(0, elapsed) * (state.analyzerPlaybackRate || 1);
   }
 
   function pauseAnalyzerPlayback() {
@@ -2895,6 +3042,9 @@
 
     const src = ctx.createBufferSource();
     src.buffer = state.analyzerAudioBuffer;
+    if (src.playbackRate) {
+      src.playbackRate.value = state.analyzerPlaybackRate || 1;
+    }
     src.connect(audio.masterGain);
     const offset = Math.max(0, Math.min(dur - 0.02, state.analyzerOffsetSec));
     state.analyzerPlayStartCtxSec = ctx.currentTime;
@@ -2919,6 +3069,16 @@
 
     const tick = () => {
       if (!state.analyzerIsPlaying) return;
+      const curPos = getAnalyzerPlaybackTime();
+      if (
+        state.analyzerLoopA !== null &&
+        state.analyzerLoopB !== null &&
+        state.analyzerLoopB > state.analyzerLoopA + 0.3 &&
+        curPos >= state.analyzerLoopB
+      ) {
+        seekAnalyzerTo(state.analyzerLoopA);
+        return;
+      }
       renderAnalyzerLiveVisuals();
       updateAnalyzerTransportUI();
       state.analyzerRafId = requestAnimationFrame(tick);
@@ -2943,6 +3103,26 @@
       playBtn.textContent = state.analyzerIsPlaying ? t('anPauseTrack') : t('anPlayTrack');
       playBtn.classList.toggle('fc-btn-primary', !state.analyzerIsPlaying);
     }
+    const speedSel = $('an-speed-select');
+    if (speedSel) speedSel.value = String(state.analyzerPlaybackRate || 1);
+
+    const loopA = state.analyzerLoopA;
+    const loopB = state.analyzerLoopB;
+    const hasLoop = loopA !== null || loopB !== null;
+    const clearBtn = $('an-loop-clear-btn');
+    if (clearBtn) clearBtn.classList.toggle('fc-hidden', !hasLoop);
+    const badgeEl = $('an-loop-badge');
+    if (badgeEl) {
+      badgeEl.classList.toggle('fc-hidden', !hasLoop);
+      if (loopA !== null && loopB !== null) {
+        badgeEl.textContent = `A–B: ${formatClock(loopA)}–${formatClock(loopB)}`;
+      } else if (loopA !== null) {
+        badgeEl.textContent = `A: ${formatClock(loopA)}`;
+      } else if (loopB !== null) {
+        badgeEl.textContent = `B: ${formatClock(loopB)}`;
+      }
+    }
+
     const timeEl = $('an-time-display');
     const dur = state.analyzerAudioRes ? state.analyzerAudioRes.durationSec : 0;
     const cur = Math.min(dur, getAnalyzerPlaybackTime());
@@ -2978,6 +3158,8 @@
     state.analyzerAudioRes = Analyzer.analyzeAudioSamples([synth.samples], synth.sampleRate);
     state.analyzerOffsetSec = 0;
     state.analyzerCapo = 0;
+    state.analyzerLoopA = null;
+    state.analyzerLoopB = null;
     state.analyzerStatusText = t('anStatusDone', {
       file: state.analyzerFileName,
       dur: state.analyzerAudioRes.durationSec.toFixed(1),
@@ -3023,6 +3205,8 @@
       state.analyzerAudioRes = Analyzer.analyzeAudioSamples(channels, decoded.sampleRate);
       state.analyzerOffsetSec = 0;
       state.analyzerCapo = 0;
+      state.analyzerLoopA = null;
+      state.analyzerLoopB = null;
       state.analyzerStatusText = t('anStatusDone', {
         file: file.name,
         dur: state.analyzerAudioRes.durationSec.toFixed(1),
@@ -3037,6 +3221,34 @@
         statusEl.className = 'fc-surface-inset fc-badge-error';
       }
     }
+  }
+
+  function exportAnalyzerToChordSheet() {
+    const res = state.analyzerAudioRes;
+    if (!res || !Analyzer) return;
+    const capo = Number(state.analyzerCapo) || 0;
+    const segs = (res.segments || []).filter((s) => s.symbol !== 'N');
+    const chords = segs.map((s) =>
+      capo > 0 ? Analyzer.transposeSingleChord(s.symbol, 12 - capo, res.key.preferFlats) : s.symbol
+    );
+    const lines = [];
+    lines.push(`Tone gốc: ${res.key.symbol}${capo > 0 ? ` | Capo: ${capo}` : ''} | Tempo: ${res.bpm} BPM`);
+    lines.push('[Progression]');
+    for (let i = 0; i < chords.length; i += 4) {
+      lines.push(chords.slice(i, i + 4).map((c) => `[${c}]`).join('   '));
+    }
+
+    state.analyzerTextInput = lines.join('\n');
+    state.songTitleInput = state.analyzerFileName || `Detected (${res.key.symbol})`;
+    state.analyzerTextTranspose = 0;
+    state.txtSelectedChord = '';
+    state.hacStatus =
+      state.lang === 'vi'
+        ? 'Đã xuất hợp âm phát hiện sang Sổ Hợp Âm — bạn có thể lưu bài hoặc ghép lời.'
+        : 'Exported detected chords to Chord Sheet — ready to save or add lyrics.';
+    analyzeCurrentChordText();
+    state.analyzerSubMode = 'text';
+    renderAnalyzerTab();
   }
 
   function renderAnalyzerLiveVisuals() {
@@ -3059,7 +3271,10 @@
     const waveHost = $('an-waveform-host');
     if (waveHost) {
       const displaySegs = segs.map((s) => Object.assign({}, s, { symbol: trLabel(s.symbol) }));
-      waveHost.innerHTML = SVG.renderWaveformTimelineSVG(res.waveformPeaks, displaySegs, res.durationSec, curTime);
+      waveHost.innerHTML = SVG.renderWaveformTimelineSVG(res.waveformPeaks, displaySegs, res.durationSec, curTime, {
+        a: state.analyzerLoopA,
+        b: state.analyzerLoopB
+      });
       const hit = waveHost.querySelector('[data-seek-target]');
       if (hit) {
         hit.addEventListener('click', (e) => {
@@ -3095,7 +3310,7 @@
       chromaHost.innerHTML = SVG.renderChromagramSVG(frameChroma, frameBass, hlPcs);
     }
 
-    // Current & Up Next Chord Diagrams (using finger-shape chord if capo active)
+    // Current & Up Next Chord Diagrams (using finger-shape chord if capo active; click to hear)
     const tuning = Data.TUNINGS[state.tuningId];
     const currShapeSym = currSeg ? trLabel(currSeg.symbol) : '—';
     const nextShapeSym = nextSeg ? trLabel(nextSeg.symbol) : '—';
@@ -3113,14 +3328,18 @@
     if (currDiagEl) {
       if (currSeg && currSeg.symbol !== 'N') {
         const ch = Data.resolveChordForSymbol(currShapeSym);
+        currDiagEl.style.cursor = 'pointer';
         currDiagEl.innerHTML = SVG.renderChordDiagramSVG(ch.voicings[0], {
           leftHanded: state.leftHanded,
           capo,
           compact: true,
           stringLabels: tuning.labels
         });
+        currDiagEl.onclick = () => audio.strumChord(ch.voicings[0].frets, tuning.midi, { direction: 'down', capo });
       } else {
+        currDiagEl.style.cursor = '';
         currDiagEl.innerHTML = '';
+        currDiagEl.onclick = null;
       }
     }
 
@@ -3128,14 +3347,18 @@
     if (nextDiagEl) {
       if (nextSeg && nextSeg.symbol !== 'N') {
         const ch = Data.resolveChordForSymbol(nextShapeSym);
+        nextDiagEl.style.cursor = 'pointer';
         nextDiagEl.innerHTML = SVG.renderChordDiagramSVG(ch.voicings[0], {
           leftHanded: state.leftHanded,
           capo,
           compact: true,
           stringLabels: tuning.labels
         });
+        nextDiagEl.onclick = () => audio.strumChord(ch.voicings[0].frets, tuning.midi, { direction: 'down', capo });
       } else {
+        nextDiagEl.style.cursor = '';
         nextDiagEl.innerHTML = '';
+        nextDiagEl.onclick = null;
       }
     }
   }
@@ -4300,6 +4523,15 @@
       });
     }
 
+    const revSel = $('global-reverb-select');
+    if (revSel) {
+      revSel.addEventListener('change', () => {
+        state.reverbMode = revSel.value;
+        syncHeaderUI();
+        persistState();
+      });
+    }
+
     const tuningBtn = $('global-tuning-btn');
     if (tuningBtn) tuningBtn.addEventListener('click', () => switchTab('tuner'));
 
@@ -4403,6 +4635,48 @@
         if (!state.analyzerIsPlaying) startAnalyzerPlayback();
       });
     }
+    if ($('an-speed-select')) {
+      $('an-speed-select').addEventListener('change', (e) => {
+        state.analyzerPlaybackRate = Number(e.target.value) || 1;
+        if (state.analyzerIsPlaying) {
+          pauseAnalyzerPlayback();
+          startAnalyzerPlayback();
+        } else {
+          updateAnalyzerTransportUI();
+        }
+      });
+    }
+    if ($('an-loop-a-btn')) {
+      $('an-loop-a-btn').addEventListener('click', () => {
+        if (!state.analyzerAudioRes) return;
+        const cur = getAnalyzerPlaybackTime();
+        state.analyzerLoopA = cur;
+        if (state.analyzerLoopB !== null && state.analyzerLoopB <= cur + 0.3) {
+          state.analyzerLoopB = null;
+        }
+        renderAnalyzerLiveVisuals();
+        updateAnalyzerTransportUI();
+      });
+    }
+    if ($('an-loop-b-btn')) {
+      $('an-loop-b-btn').addEventListener('click', () => {
+        if (!state.analyzerAudioRes) return;
+        const dur = state.analyzerAudioRes.durationSec;
+        const cur = getAnalyzerPlaybackTime();
+        if (state.analyzerLoopA === null) state.analyzerLoopA = 0;
+        state.analyzerLoopB = cur > state.analyzerLoopA + 0.3 ? cur : Math.min(dur, state.analyzerLoopA + 1.0);
+        renderAnalyzerLiveVisuals();
+        updateAnalyzerTransportUI();
+      });
+    }
+    if ($('an-loop-clear-btn')) {
+      $('an-loop-clear-btn').addEventListener('click', () => {
+        state.analyzerLoopA = null;
+        state.analyzerLoopB = null;
+        renderAnalyzerLiveVisuals();
+        updateAnalyzerTransportUI();
+      });
+    }
     if ($('an-capo-select')) {
       $('an-capo-select').addEventListener('change', (e) => {
         state.analyzerCapo = Number(e.target.value) || 0;
@@ -4429,6 +4703,9 @@
         const r = state.analyzerAudioRes;
         if (r) sendKeyToFretboard(r.key.rootPc, r.key.mode);
       });
+    }
+    if ($('an-export-sheet-btn')) {
+      $('an-export-sheet-btn').addEventListener('click', exportAnalyzerToChordSheet);
     }
 
     // YouTube URL & Live Tab Capture controls
@@ -4894,6 +5171,13 @@
         $('jam-click-btn').classList.toggle('is-selected', state.jamClick);
       });
     }
+    if ($('jam-countin-btn')) {
+      $('jam-countin-btn').addEventListener('click', () => {
+        state.jamCountIn = !state.jamCountIn;
+        $('jam-countin-btn').classList.toggle('is-selected', state.jamCountIn);
+        persistState();
+      });
+    }
     if ($('jam-capo-select')) {
       $('jam-capo-select').addEventListener('change', (e) => {
         state.jamCapo = Number(e.target.value) || 0;
@@ -4905,7 +5189,9 @@
         const sel = $('jam-add-chord-select');
         if (!sel) return;
         state.jamChords.push(sel.value);
-        state.jamNotes = 'Custom chord progression — click any bar to preview or jump.';
+        state.jamNotes = state.lang === 'vi'
+          ? 'Vòng hợp âm tự chọn — nhấp vào ô nhịp để nghe thử hoặc chuyển nhanh.'
+          : 'Custom chord progression — click any bar to preview or jump.';
         renderJamTab();
       });
     }
@@ -4913,7 +5199,9 @@
       $('jam-clear-custom-btn').addEventListener('click', () => {
         state.jamChords = ['G'];
         state.jamActiveBar = 0;
-        state.jamNotes = 'Custom chord progression — add chords to build your loop.';
+        state.jamNotes = state.lang === 'vi'
+          ? 'Vòng hợp âm tự chọn — thêm hợp âm để tạo vòng lặp riêng.'
+          : 'Custom chord progression — add chords to build your loop.';
         renderJamTab();
       });
     }

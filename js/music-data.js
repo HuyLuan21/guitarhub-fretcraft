@@ -1890,79 +1890,130 @@
     return result;
   }
 
-  // Strumming Patterns: 'D' = down, 'U' = up, 'x' = percussive mute, 'B' = bass pluck, '-' = skip/ring
+  // Strumming & Fingerpicking Patterns:
+  // 'D' = down, 'U' = up, 'x' = percussive mute, 'B' = bass pluck,
+  // '3'/'2'/'1' = pluck treble strings G/B/e, 'P' = pinch/chát, '-' = ring/rest
   const STRUM_PATTERNS = [
     {
       id: 'old_faithful',
       name: 'Old Faithful',
+      nameVi: 'Quạt Acoustic Cổ Điển (D · D U · U D U)',
       timeSig: '4/4',
       subdivision: 2,
       slots: ['D', '-', 'D', 'U', '-', 'U', 'D', 'U'],
       accents: [1, 0, 0.8, 0.5, 0, 0.6, 0.8, 0.5],
-      feel: 'The iconic acoustic campfire groove (D · D U · U D U).'
+      feel: 'The iconic acoustic campfire groove (D · D U · U D U).',
+      feelVi: 'Điệu quạt Acoustic kinh điển cho hàng trăm bài Pop/Ballad (Xuống · Xuống Lên · Lên Xuống Lên).'
+    },
+    {
+      id: 'fingerpick_ballad',
+      name: 'Ballad Fingerpicking (p-i-m-a)',
+      nameVi: 'Rải Ballad 4/4 (Bass–3–2–3–1–3–2–3)',
+      timeSig: '4/4',
+      subdivision: 2,
+      slots: ['B', '3', '2', '3', '1', '3', '2', '3'],
+      accents: [1, 0.55, 0.65, 0.5, 0.8, 0.5, 0.65, 0.5],
+      feel: 'Flowing 8-note fingerstyle arpeggio (Bass - 3 - 2 - 3 - 1 - 3 - 2 - 3).',
+      feelVi: 'Điệu rải Ballad mượt mà: ngón cái gảy dây Bass, các ngón trỏ/giữa/áp út rải đều dây 3-2-1.'
+    },
+    {
+      id: 'bolero_classic',
+      name: 'Bolero Classic (Boom-Chat)',
+      nameVi: 'Điệu Bolero Cổ Điển (Bùm – Chát)',
+      timeSig: '4/4',
+      subdivision: 2,
+      slots: ['B', '-', 'P', '3', 'B', 'P', 'B', 'P'],
+      accents: [1, 0, 0.75, 0.45, 0.88, 0.72, 0.85, 0.72],
+      feel: 'Warm Bolero groove: deep Bass anchor on beat 1 followed by crisp treble pinch.',
+      feelVi: 'Điệu Bolero truyền cảm: Bùm (Bass) nhấn phách 1, rải nhẹ rồi Bùm–Chát dìu dặt cuối ô nhịp.'
+    },
+    {
+      id: 'slow_rock_6_8',
+      name: 'Slow Rock Arpeggio (6/8)',
+      nameVi: 'Điệu Slow Rock / Rải 6/8',
+      timeSig: '6/8',
+      subdivision: 2,
+      slots: ['B', '3', '2', '1', '2', '3'],
+      accents: [1, 0.55, 0.65, 0.82, 0.65, 0.55],
+      feel: 'Classic 6/8 sweeping arpeggio: Bass → 3 → 2 → 1 → 2 → 3.',
+      feelVi: 'Nhịp 6/8 dạt dào: rải đều 6 phách Bass → Dây 3 → Dây 2 → Dây 1 → Dây 2 → Dây 3.'
     },
     {
       id: 'steady_8ths',
       name: 'Steady 8ths',
+      nameVi: 'Quạt Đều Nhịp 8 (Xuống–Lên Liên Tục)',
       timeSig: '4/4',
       subdivision: 2,
       slots: ['D', 'U', 'D', 'U', 'D', 'U', 'D', 'U'],
       accents: [1, 0.45, 0.75, 0.45, 0.9, 0.45, 0.75, 0.45],
-      feel: 'Keep your strumming hand moving like a continuous pendulum.'
+      feel: 'Keep your strumming hand moving like a continuous pendulum.',
+      feelVi: 'Giữ cổ tay quạt lên xuống đều như con lắc, nhấn nhẹ phách 1 và 3.'
     },
     {
       id: 'folk_boom_chuck',
       name: 'Folk Boom-Chuck',
+      nameVi: 'Điệu Folk / Country (Bass – Quạt)',
       timeSig: '4/4',
       subdivision: 2,
       slots: ['B', '-', 'D', 'U', 'B', '-', 'D', 'U'],
       accents: [1, 0, 0.75, 0.5, 0.9, 0, 0.75, 0.5],
-      feel: 'Bass note on beats 1 & 3 followed by crisp upper-string brush on 2 & 4.'
+      feel: 'Bass note on beats 1 & 3 followed by crisp upper-string brush on 2 & 4.',
+      feelVi: 'Gảy nốt Bass chắc nhịp 1 & 3, xen kẽ quạt nhẹ các dây treble ở nhịp 2 & 4.'
     },
     {
       id: 'acoustic_ballad',
       name: 'Acoustic Ballad',
+      nameVi: 'Quạt Ballad Mềm Mại (4/4)',
       timeSig: '4/4',
       subdivision: 2,
       slots: ['D', '-', 'D', '-', 'D', 'U', 'D', 'U'],
       accents: [1, 0, 0.75, 0, 0.85, 0.5, 0.75, 0.5],
-      feel: 'Open ringing downstrokes early in the bar into a flowing finish.'
+      feel: 'Open ringing downstrokes early in the bar into a flowing finish.',
+      feelVi: 'Hai phách đầu ngân vang thoáng đãng, chuyển mượt sang Xuống-Lên-Xuống-Lên ở cuối ô.'
     },
     {
       id: 'muted_rock',
       name: 'Muted Percussive Groove',
+      nameVi: 'Quạt Đập Nhịp Disco / Funk (x)',
       timeSig: '4/4',
       subdivision: 2,
       slots: ['D', 'x', 'D', 'U', 'x', 'U', 'D', 'U'],
       accents: [1, 0.7, 0.8, 0.55, 0.75, 0.55, 0.8, 0.5],
-      feel: 'Rest the palm edge across strings on slots 2 & 5 for crisp rhythmic snap.'
+      feel: 'Rest the palm edge across strings on slots 2 & 5 for crisp rhythmic snap.',
+      feelVi: 'Chặn nhẹ cạnh lòng bàn tay ở ô 2 & 5 để tạo tiếng "Chát" nảy rất bắt tai.'
     },
     {
       id: 'blues_shuffle',
       name: 'Blues Driving Groove',
+      nameVi: 'Điệu Blues Nhịp Nhấn Bass',
       timeSig: '4/4',
       subdivision: 2,
       slots: ['B', '-', 'D', '-', 'B', '-', 'D', 'U'],
       accents: [1, 0, 0.8, 0, 0.95, 0, 0.8, 0.55],
-      feel: 'Heavy bass pulse anchored on 1 and 3 with quick turnaround pickup.'
+      feel: 'Heavy bass pulse anchored on 1 and 3 with quick turnaround pickup.',
+      feelVi: 'Giữ nhịp Bass chắc nịch trên phách 1 và 3, lướt nhẹ dây treble ở cuối ô.'
     },
     {
       id: 'waltz_3_4',
       name: 'Acoustic Waltz (3/4)',
+      nameVi: 'Điệu Valse / Waltz (3/4)',
       timeSig: '3/4',
       subdivision: 2,
       slots: ['B', '-', 'D', '-', 'D', '-'],
       accents: [1, 0, 0.7, 0, 0.65, 0],
-      feel: 'Classic three-beat lilt: ONE-two-three, bass-brush-brush.'
+      feel: 'Classic three-beat lilt: ONE-two-three, bass-brush-brush.',
+      feelVi: 'Nhịp 3/4 bồng bềnh: Bùm – Chát – Chát, Bass phách 1 rồi quạt nhẹ phách 2 & 3.'
     },
     {
       id: 'half_time',
       name: 'Sparse Half-Time',
+      nameVi: 'Rải Chậm Lắng Đọng (Half-Time)',
       timeSig: '4/4',
       subdivision: 2,
       slots: ['D', '-', '-', '-', 'D', 'U', '-', 'U'],
       accents: [1, 0, 0, 0, 0.85, 0.55, 0, 0.55],
-      feel: 'Lots of breathing room for slow singer-songwriter phrasing.'
+      feel: 'Lots of breathing room for slow singer-songwriter phrasing.',
+      feelVi: 'Nhiều khoảng trống ngân vang, hợp cho các đoạn vào bài chậm rãi đầy tự sự.'
     }
   ];
 
@@ -1979,122 +2030,194 @@
     {
       id: 'pop_g',
       name: 'Modern Pop Anthem (I–V–vi–IV)',
+      nameVi: 'Vòng Pop Quốc Dân (G–D–Em–C)',
       genre: 'Pop / Acoustic',
       key: 'G Major',
       bpm: 96,
       patternId: 'old_faithful',
       chords: ['G', 'D', 'Em', 'C'],
-      notes: 'Heard in hundreds of hit songs. Keep your strum hand moving nonstop.'
+      notes: 'Heard in hundreds of hit songs. Keep your strum hand moving nonstop.',
+      notesVi: 'Vòng hòa âm kinh điển của hàng trăm bài hit. Giữ tay phải lắc đều không ngừng.'
+    },
+    {
+      id: 'vpop_canon_c',
+      name: 'V-Pop Canon Ballad (I–V–vi–iii–IV–I–ii–V)',
+      nameVi: 'Vòng Canon Ballad Việt (C–G–Am–Em–F–C–Dm–G)',
+      genre: 'V-Pop / Ballad',
+      key: 'C Major',
+      bpm: 78,
+      patternId: 'fingerpick_ballad',
+      chords: ['C', 'G', 'Am', 'Em', 'F', 'C', 'Dm', 'G'],
+      notes: 'Smooth descending bass progression featured across classic V-Pop & Pachelbel Canon ballads.',
+      notesVi: 'Vòng Canon mượt mà đi từ C xuống G, dùng rải dây Bass–3–2–3–1–3–2–3 rất nịnh tai.'
+    },
+    {
+      id: 'bolero_dm',
+      name: 'Vietnamese Bolero Classic (Dm)',
+      nameVi: 'Điệu Bolero Trữ Tình (Dm–Gm–C–F–Bb–Gm–A7–Dm)',
+      genre: 'Bolero',
+      key: 'D Minor',
+      bpm: 72,
+      patternId: 'bolero_classic',
+      chords: ['Dm', 'Gm', 'C', 'F', 'Bb', 'Gm', 'A7', 'Dm'],
+      notes: 'Authentic Vietnamese Bolero turnaround with harmonic dominant A7 resolving cleanly into Dm.',
+      notesVi: 'Vòng Bolero kinh điển với hợp âm A7 hút mạnh về chủ âm Dm cực kỳ mùi mẫn.'
+    },
+    {
+      id: 'ballad_am',
+      name: 'Romantic Minor Ballad (Am)',
+      nameVi: 'Ballad Thứ Sâu Lắng (Am–F–C–G–Dm–Am–E7–Am)',
+      genre: 'Ballad',
+      key: 'A Minor',
+      bpm: 76,
+      patternId: 'fingerpick_ballad',
+      chords: ['Am', 'F', 'C', 'G', 'Dm', 'Am', 'E7', 'Am'],
+      notes: 'Pair soft fingerpicking on the verses with open strumming on the chorus.',
+      notesVi: 'Rải nhẹ theo nhịp 4/4 ở đoạn đầu, chuyển sang quạt Acoustic khi vào điệp khúc.'
+    },
+    {
+      id: 'slow_rock_em',
+      name: 'Slow Rock 6/8 Ballad (Em)',
+      nameVi: 'Điệu Slow Rock 6/8 (Em–C–G–D–Em–Am–B7–Em)',
+      genre: 'Slow Rock 6/8',
+      key: 'E Minor',
+      bpm: 82,
+      patternId: 'slow_rock_6_8',
+      chords: ['Em', 'C', 'G', 'D', 'Em', 'Am', 'B7', 'Em'],
+      notes: 'Lush 6/8 arpeggiation anchored on low E minor open resonance.',
+      notesVi: 'Vòng Slow Rock 6/8 ngân vang trên dây trầm Mi thứ, tạo cảm giác dạt dào rất dễ hát.'
     },
     {
       id: 'campfire_c',
       name: 'Classic Campfire (I–V–vi–IV in C)',
+      nameVi: 'Đệm Hát Cơ Bản Tone Đô (C–G–Am–F)',
       genre: 'Acoustic',
       key: 'C Major',
       bpm: 92,
       patternId: 'old_faithful',
       chords: ['C', 'G', 'Am', 'F'],
-      notes: 'Try the F Mini-Barre voicing if full F feels stiff at first.'
+      notes: 'Try the F Mini-Barre voicing if full F feels stiff at first.',
+      notesVi: 'Nếu chưa quen bấm F chặn 6 dây, bạn có thể bấm thế F rút gọn 4 dây cho nhẹ tay.'
     },
     {
       id: 'blues_e',
       name: '12-Bar Blues in E',
+      nameVi: 'Blues 12 Ô Nhịp Tone Mi (E7–A7–B7)',
       genre: 'Blues',
       key: 'E',
       bpm: 104,
       patternId: 'blues_shuffle',
       chords: ['E7', 'E7', 'E7', 'E7', 'A7', 'A7', 'E7', 'E7', 'B7', 'A7', 'E7', 'B7'],
-      notes: 'Solo over the whole progression using E Minor Pentatonic Box 1.'
+      notes: 'Solo over the whole progression using E Minor Pentatonic Box 1.',
+      notesVi: 'Có thể chạy solo ngẫu hứng bên trên bằng âm giai Ngũ Cung Mi Thứ (Box 1).'
     },
     {
       id: 'blues_a',
       name: '12-Bar Blues in A',
+      nameVi: 'Blues 12 Ô Nhịp Tone La (A7–D7–E7)',
       genre: 'Blues',
       key: 'A',
       bpm: 108,
       patternId: 'blues_shuffle',
       chords: ['A7', 'A7', 'A7', 'A7', 'D7', 'D7', 'A7', 'A7', 'E7', 'D7', 'A7', 'E7'],
-      notes: 'The most jam-friendly blues progression on guitar.'
+      notes: 'The most jam-friendly blues progression on guitar.',
+      notesVi: 'Vòng Blues dễ ngẫu hứng nhất trên guitar acoustic lẫn guitar điện.'
     },
     {
       id: 'classic_rock_d',
       name: 'Classic Rock Anthem (I–bVII–IV)',
+      nameVi: 'Acoustic Rock (D–C–G–D)',
       genre: 'Rock',
       key: 'D Mixolydian',
       bpm: 112,
       patternId: 'muted_rock',
       chords: ['D', 'C', 'G', 'D'],
-      notes: 'Keep your ring finger anchored on B-string fret 3 between D and 4-finger G.'
+      notes: 'Keep your ring finger anchored on B-string fret 3 between D and 4-finger G.',
+      notesVi: 'Giữ ngón áp út neo tại ngăn 3 dây 2 khi chuyển từ D sang G để đổi hợp âm cực nhanh.'
     },
     {
       id: 'folk_cadd9',
       name: 'Modern Folk Anchors',
+      nameVi: 'Đệm Folk Neo Ngón Hiện Đại (G–Cadd9–Em7–D)',
       genre: 'Folk',
       key: 'G Major',
       bpm: 88,
       patternId: 'folk_boom_chuck',
       chords: ['G', 'Cadd9', 'Em7', 'D'],
-      notes: 'Switch to 4-finger G & Em7 voicings — your ring & pinky never leave fret 3.'
+      notes: 'Switch to 4-finger G & Em7 voicings — your ring & pinky never leave fret 3.',
+      notesVi: 'Bộ hợp âm G–Cadd9–Em7 giữ cố định ngón áp út & út ở ngăn 3, tiếng sáng và rất êm.'
     },
     {
       id: 'minor_ballad',
       name: 'Emotional Minor Ballad',
+      nameVi: 'Ballad Trữ Tình Nhẹ (Am–Fmaj7–C–G)',
       genre: 'Ballad',
       key: 'A Minor',
       bpm: 78,
       patternId: 'acoustic_ballad',
       chords: ['Am', 'Fmaj7', 'C', 'G'],
-      notes: 'Fmaj7 slides smoothly to C with almost zero wrist motion.'
+      notes: 'Fmaj7 slides smoothly to C with almost zero wrist motion.',
+      notesVi: 'Chuyển từ Am sang Fmaj7 và C chỉ cần nhấc nhẹ 1–2 ngón, không cần dùng thế chặn.'
     },
     {
       id: 'jazz_ii_v_i',
       name: 'Smooth Jazz ii–V–I',
+      nameVi: 'Jazz / Neo-Soul Êm Ái (Dm7–G7–Cmaj7)',
       genre: 'Jazz / Neo-Soul',
       key: 'C Major',
       bpm: 86,
       patternId: 'half_time',
       chords: ['Dm7', 'G7', 'Cmaj7', 'Cmaj7'],
-      notes: 'Listen to how the b7 in Dm7 & G7 resolves warmly into Cmaj7.'
+      notes: 'Listen to how the b7 in Dm7 & G7 resolves warmly into Cmaj7.',
+      notesVi: 'Nghe độ hút rất sang của hợp âm bậc 7 khi giải tỏa êm về Cmaj7.'
     },
     {
       id: 'fifties_doowop',
       name: 'Vintage 50s Progression (I–vi–IV–V)',
+      nameVi: 'Vòng Hoài Cổ 50s (G–Em–C–D)',
       genre: 'Classic Pop',
       key: 'G Major',
       bpm: 84,
       patternId: 'steady_8ths',
       chords: ['G', 'Em', 'C', 'D'],
-      notes: 'G to Em keeps your index finger anchored on A-string fret 2.'
+      notes: 'G to Em keeps your index finger anchored on A-string fret 2.',
+      notesVi: 'Chuyển G sang Em giữ nguyên ngón trỏ tại ngăn 2 dây 5, rất dễ cho người mới.'
     },
     {
       id: 'punk_power',
       name: 'Power Chord Garage Riff',
+      nameVi: 'Power Chord Rock (E5–G5–A5–C5)',
       genre: 'Rock / Punk',
       key: 'E Minor',
       bpm: 132,
       patternId: 'steady_8ths',
       chords: ['E5', 'G5', 'A5', 'C5'],
-      notes: 'Slide the exact same 3-finger shape across the neck cleanly.'
+      notes: 'Slide the exact same 3-finger shape across the neck cleanly.',
+      notesVi: 'Trượt nguyên một dáng tay 2–3 ngón dọc theo dây trầm cực kỳ gọn gàng.'
     },
     {
       id: 'indie_dream',
       name: 'Indie Lush 7ths',
+      nameVi: 'Hợp Âm Màu Indie (Cmaj7–Fmaj7–Am7–Gmaj7)',
       genre: 'Indie',
       key: 'C Major',
       bpm: 82,
       patternId: 'acoustic_ballad',
       chords: ['Cmaj7', 'Fmaj7', 'Am7', 'Gmaj7'],
-      notes: 'Airy open-string major & minor 7th voicings that sound rich with light picking.'
+      notes: 'Airy open-string major & minor 7th voicings that sound rich with light picking.',
+      notesVi: 'Các thế tay mở chứa dây buông tạo độ bay bổng, nghe nhẹ tai khi tập buổi tối.'
     },
     {
       id: 'sus_groove',
       name: 'Sus Ornament Groove',
+      nameVi: 'Điền Nốt Hoa Mỹ Sus (D–Dsus4–D–Dsus2)',
       genre: 'Acoustic',
       key: 'D Major',
       bpm: 94,
       patternId: 'old_faithful',
       chords: ['D', 'Dsus4', 'D', 'Dsus2'],
-      notes: 'Classic acoustic embellishment: add pinky for Dsus4, lift middle finger for Dsus2.'
+      notes: 'Classic acoustic embellishment: add pinky for Dsus4, lift middle finger for Dsus2.',
+      notesVi: 'Thêm ngón út để thành Dsus4 rồi nhấc ngón giữa thành Dsus2 giúp điệu đệm sinh động.'
     }
   ];
 
@@ -2102,48 +2225,80 @@
     {
       stage: 1,
       title: 'Setup, Tuning & Clean Tone',
+      titleVi: 'Làm Quen Đàn, Lên Dây & Bấm Sạch Tiếng',
       goal: 'Get in tune quickly, fret close to the fret wire without buzzing, and pluck cleanly.',
+      goalVi: 'Lên dây chuẩn nhanh, bấm sát thanh phím không rè tiếng và giữ nhịp tay phải thật đều.',
       lessons: [
         {
           id: 's1_l1',
           title: '1.1 Standard Tuning & Ear Check',
+          titleVi: '1.1 Lên Dây Chuẩn (E-A-D-G-B-e) & Luyện Tai',
           duration: '5 min',
+          durationVi: '5 phút',
           objective: 'Learn the 6 open string names (E-A-D-G-B-e) and tune accurately.',
+          objectiveVi: 'Thuộc tên 6 dây buông (Mi-La-Rê-Sol-Si-Mi) và tự chỉnh đúng cao độ chuẩn.',
           steps: [
             'Remember the mnemonic: Eddie Ate Dynamite, Good Bye Eddie (6th thickest to 1st thinnest).',
             'Pluck each string slowly with a relaxed pick or thumb while watching the Tuner.',
             'Always tune UP to pitch — if sharp, drop slightly flat first and tighten up so the tuning peg holds.'
           ],
+          stepsVi: [
+            'Nhớ thứ tự từ dây dày nhất (dây 6) đến dây mảnh nhất (dây 1): E6 – A5 – D4 – G3 – B2 – e1 (Mi – La – Rê – Sol – Si – Mi).',
+            'Gảy từng dây buông chậm rãi bằng ngón cái hoặc phím, đồng thời theo dõi kim máy lên dây.',
+            'Luôn vặn TĂNG lên đúng nốt chuẩn — nếu hơi cao (Sharp), hãy vặn chùng xuống thấp hơn rồi siết lên lại để khóa giữ dây chắc.'
+          ],
           mistakeFix: 'Mistake: Tuning the wrong peg while looking at the gauge. Fix: Trace the string straight to its tuning post before turning.',
+          mistakeFixVi: 'Lỗi hay gặp: Vặn nhầm khóa đàn khi mắt đang nhìn màn hình. Cách sửa: Lần tay dọc theo dây lên tận chốt khóa rồi mới xoay.',
           launchLabel: 'Open Guitar Tuner',
+          launchLabelVi: 'Mở Máy Lên Dây',
           launchAction: { tab: 'tuner', params: { tuning: 'standard' } }
         },
         {
           id: 's1_l2',
           title: '1.2 Clean Fretting & Finger Placement',
+          titleVi: '1.2 Đặt Ngón Bấm Chuẩn Không Rè Dây',
           duration: '6 min',
+          durationVi: '6 phút',
           objective: 'Produce clear, buzz-free notes with minimum thumb pressure.',
+          objectiveVi: 'Tạo tiếng đàn tròn rõ, ngân vang với lực bấm nhẹ nhàng không bị rè hay tịt.',
           steps: [
             'Place your fingertip just behind the metal fret wire (closer to the body), not in the dead center of the wood.',
             'Curve your knuckle arches so neighboring open strings stay clear.',
             'Play the Em chord and pluck all 6 strings one at a time to audit every string.'
           ],
+          stepsVi: [
+            'Đặt đầu ngón tay sát ngay sau thanh sắt chia ngăn (về phía thùng đàn), không đặt ở phần gỗ chính giữa quá xa thanh phím.',
+            'Uốn cong tròn các đốt ngón tay để phần thịt không chạm làm tịt các dây buông bên dưới.',
+            'Bấm thử hợp âm Em rồi gảy từng dây một từ dây 6 xuống dây 1 để kiểm tra từng dây kêu tròn tiếng.'
+          ],
           mistakeFix: 'Mistake: Buzzing or muted adjacent strings. Fix: Bring your elbow slightly forward and rotate onto your very fingertips.',
+          mistakeFixVi: 'Lỗi hay gặp: Dây bị rè hoặc tịt do thịt ngón chạm vào dây kế bên. Cách sửa: Đẩy nhẹ khuỷu tay trái ra trước và dựng thẳng đốt ngón.',
           launchLabel: 'Audit Em Chord',
+          launchLabelVi: 'Kiểm Tra Hợp Âm Em',
           launchAction: { tab: 'chords', params: { mode: 'library', chordId: 'Em' } }
         },
         {
           id: 's1_l3',
           title: '1.3 Tempo Control & Down-Up Picking',
+          titleVi: '1.3 Giữ Nhịp Ổn Định & Gảy Xuống – Lên',
           duration: '6 min',
+          durationVi: '6 phút',
           objective: 'Lock your strumming arm to a steady internal pulse at 70 BPM.',
+          objectiveVi: 'Khóa cổ tay phải đi đều theo máy đếm nhịp ở tốc độ chậm 70 BPM.',
           steps: [
             'Hold the pick loosely at a slight downward angle between thumb pad and curved index side.',
             'Set the metronome to 70 BPM and mute all strings lightly with your fretting hand.',
             'Count "1 & 2 & 3 & 4 &" out loud while keeping steady down-up strokes.'
           ],
+          stepsVi: [
+            'Thả lỏng cổ tay khi gảy (nếu dùng ngón tay, dùng thịt ngón cái gảy bass và đầu ngón trỏ quạt nhẹ).',
+            'Bật máy đếm nhịp ở tốc độ 70 BPM và chạm hờ tay trái lên dây để tập nhịp êm tai.',
+            'Đếm đều "1 và 2 và 3 và 4 và" theo từng cú vẩy xuống – lên liên tục không khựng lại.'
+          ],
           mistakeFix: 'Mistake: Tensing the wrist on upstrokes. Fix: Let the forearm rotate slightly like shaking water off your hand.',
+          mistakeFixVi: 'Lỗi hay gặp: Gồng cứng cổ tay ở nhịp đánh lên. Cách sửa: Thả lỏng cẳng tay xoay nhẹ như động tác vẩy nước.',
           launchLabel: 'Launch 70 BPM Metronome',
+          launchLabelVi: 'Mở Máy Đếm Nhịp 70 BPM',
           launchAction: { tab: 'tuner', params: { bpm: 70 } }
         }
       ]
@@ -2151,48 +2306,80 @@
     {
       stage: 2,
       title: 'First Open Chords & Smooth Switches',
+      titleVi: 'Hợp Âm Mở Đầu Tiên & Chuyển Thế Tay Mượt',
       goal: 'Build muscle memory for Em, A, D, and G and break the 30-changes-per-minute barrier.',
+      goalVi: 'Ghi nhớ cơ bắp cho Em, A, D, G và vượt mốc 30 lần chuyển sạch tiếng mỗi phút.',
       lessons: [
         {
           id: 's2_l1',
           title: '2.1 Em & A Anchor Finger Switch',
+          titleVi: '2.1 Chuyển Nhanh Giữa Em và A',
           duration: '8 min',
+          durationVi: '8 phút',
           objective: 'Switch seamlessly between E Minor and A Major.',
+          objectiveVi: 'Chuyển mượt từ Mi Thứ (Em) sang La Trưởng (A) không khựng nhịp.',
           steps: [
             'Start on Em (middle & ring on A2 and D2).',
             'Slide down one string set and tuck index/middle/ring into fret 2 for A Major.',
             'Use the Switch Trainer at 60 BPM switching every 4 beats.'
           ],
+          stepsVi: [
+            'Bắt đầu ở thế bấm Em (ngón giữa ngăn 2 dây A, áp út ngăn 2 dây D).',
+            'Trượt cả cụm xuống 1 dây rồi xếp gọn 3 ngón vào ngăn 2 thành thế bấm A Trưởng.',
+            'Bật công cụ Tập Chuyển Hợp Âm ở tốc độ 60 BPM, đổi hợp âm sau mỗi 4 phách.'
+          ],
           mistakeFix: 'Mistake: Lifting fingers high off the fretboard between chords. Fix: Hover 5 mm above the strings and move as one unit.',
+          mistakeFixVi: 'Lỗi hay gặp: Nhấc các ngón lên quá cao khỏi mặt phím khi đổi thế. Cách sửa: Chỉ nhấc hờ cách dây 5 mm và thả xuống cùng lúc.',
           launchLabel: 'Practice Em ↔ A',
+          launchLabelVi: 'Tập Chuyển Em ↔ A',
           launchAction: { tab: 'chords', params: { mode: 'switch', chordA: 'Em', chordB: 'A', bpm: 60 } }
         },
         {
           id: 's2_l2',
           title: '2.2 D Major & G Major Pivot',
+          titleVi: '2.2 Dùng Ngón Neo Giữa D và G (4 Ngón)',
           duration: '8 min',
+          durationVi: '8 phút',
           objective: 'Use the 3rd-fret B-string ring finger anchor between D and 4-finger G.',
+          objectiveVi: 'Giữ ngón áp út làm trục xoay tại ngăn 3 dây 2 khi đổi giữa D và G.',
           steps: [
             'Hold D Major and notice your ring finger sits on the 2nd string, 3rd fret.',
             'Keep that ring finger glued down while moving index & middle to the bass strings for 4-finger G.',
             'Test the transition slowly 10 times before turning on the timer.'
           ],
+          stepsVi: [
+            'Bấm hợp âm D Trưởng và để ý ngón áp út đang nằm ở ngăn 3 dây 2 (dây B).',
+            'Giữ nguyên ngón áp út dính trên phím làm điểm tựa, chỉ đưa ngón trỏ và giữa lên dây Bass để bấm G 4 ngón.',
+            'Tập chuyển chậm 10 lần giữ nguyên ngón neo trước khi bật nhịp tự động.'
+          ],
           mistakeFix: 'Mistake: Picking up all fingers on every switch. Fix: Treat the B-string ring finger as a hinge.',
+          mistakeFixVi: 'Lỗi hay gặp: Nhấc hết cả 3–4 ngón lên mỗi lần đổi. Cách sửa: Coi ngón áp út như bản lề giữ thăng bằng cho cả bàn tay.',
           launchLabel: 'Practice D ↔ G (4-Finger)',
+          launchLabelVi: 'Tập D ↔ G Có Ngón Neo',
           launchAction: { tab: 'chords', params: { mode: 'switch', chordA: 'D', chordB: 'G', voicingB: 1, bpm: 65 } }
         },
         {
           id: 's2_l3',
           title: '2.3 1-Minute Chord Change Benchmark',
+          titleVi: '2.3 Bài Kiểm Tra Tốc Độ Chuyển 1 Phút',
           duration: '5 min',
+          durationVi: '5 phút',
           objective: 'Log 30+ clean switches in 60 seconds between A and D.',
+          objectiveVi: 'Đạt từ 30 lần chuyển sạch sẽ trở lên trong 60 giây giữa hai hợp âm A và D.',
           steps: [
             'Start the 60-second timer in the Switch Trainer.',
             'Play a single clean strum on A, switch to D, strum, and tap Space/+1 Change.',
             'Aim for 30 changes cleanly now, then 60 changes as your fluency benchmark.'
           ],
+          stepsVi: [
+            'Nhấn Bắt Đầu 60s trong mục Tập Chuyển Hợp Âm.',
+            'Quạt 1 cái rõ tiếng trên hợp âm A, đổi sang D rồi bấm phím Space (+1 Lần Chuyển).',
+            'Mục tiêu đầu tiên là 30 lần sạch tiếng trong 1 phút, sau đó nâng lên 60 lần khi thành thạo.'
+          ],
           mistakeFix: 'Mistake: Rushing sloppy muted chords just for speed. Fix: Only count strums where all chord notes ring clearly.',
+          mistakeFixVi: 'Lỗi hay gặp: Đánh nhanh nhưng dây kêu tịt để lấy thành tích. Cách sửa: Chỉ tính điểm khi tất cả các nốt đều vang rõ.',
           launchLabel: 'Start A ↔ D 1-Min Drill',
+          launchLabelVi: 'Chạy Thử Thách A ↔ D 60s',
           launchAction: { tab: 'chords', params: { mode: 'switch', chordA: 'A', chordB: 'D' } }
         }
       ]
@@ -2200,48 +2387,80 @@
     {
       stage: 3,
       title: 'Full Open Vocabulary & Strumming',
+      titleVi: 'Mở Rộng Bộ Hợp Âm C–Am–F & Quạt Chả',
       goal: 'Master C, Am, Dm, and the Old Faithful strum to play complete 4-chord songs.',
+      goalVi: 'Làm chủ C, Am, Dm và các điệu rải/quạt cơ bản để đệm hoàn chỉnh một ca khúc.',
       lessons: [
         {
           id: 's3_l1',
           title: '3.1 C Major & A Minor Two-Finger Anchor',
+          titleVi: '3.1 Cặp Đô Trưởng (C) & La Thứ (Am) 2 Ngón Neo',
           duration: '7 min',
+          durationVi: '7 phút',
           objective: 'Switch between C and Am by moving just ONE finger.',
+          objectiveVi: 'Đổi giữa C và Am cực nhanh bằng cách chỉ di chuyển đúng 1 ngón tay.',
           steps: [
             'Form Am: index on B1, middle on D2, ring on G2.',
             'Leave index and middle completely anchored! Only lift your ring finger up to A-string fret 3 for C.',
             'Run 15 slow switches keeping index & middle motionless.'
           ],
+          stepsVi: [
+            'Bấm hợp âm Am: trỏ ở B1, giữa ở D2, áp út ở G2.',
+            'Giữ nguyên bất động ngón trỏ và ngón giữa! Chỉ nhấc mỗi ngón áp út đưa lên ngăn 3 dây 5 để thành C.',
+            'Tập chuyển chậm 15 lần với quy tắc 2 ngón trỏ & giữa hoàn toàn đứng yên.'
+          ],
           mistakeFix: 'Mistake: Breaking the C/Am hand angle when reaching for A3. Fix: Angle your wrist slightly toward the headstock.',
+          mistakeFixVi: 'Lỗi hay gặp: Xoay lệch cổ tay khi với ngón áp út lên ngăn 3. Cách sửa: Hơi nghiêng nhẹ mu bàn tay hướng về đầu đàn.',
           launchLabel: 'Practice C ↔ Am Anchor',
+          launchLabelVi: 'Tập C ↔ Am (2 Ngón Neo)',
           launchAction: { tab: 'chords', params: { mode: 'switch', chordA: 'C', chordB: 'Am', bpm: 70 } }
         },
         {
           id: 's3_l2',
           title: '3.2 Mastering the Old Faithful Strum',
+          titleVi: '3.2 Làm Chủ Điệu Quạt Acoustic & Rải Ballad',
           duration: '8 min',
+          durationVi: '8 phút',
           objective: 'Internalize Down · Down-Up · Up-Down-Up without freezing your wrist.',
+          objectiveVi: 'Quạt mượt điệu Xuống · Xuống-Lên · Lên-Xuống-Lên và rải Ballad không bị khựng cổ tay.',
           steps: [
             'Loop just one chord first (Em or G) with the Old Faithful pattern.',
             'Notice that on the missed beat 3 ("·"), your hand MUST still swing downward past the strings without touching them.',
             'Once automatic at 80 BPM, introduce chord changes on beat 1.'
           ],
+          stepsVi: [
+            'Tập chạy lặp lại một hợp âm trước (Em hoặc G) để tay phải quen tiết tấu.',
+            'Chú ý ở nhịp đánh hụt ("·"), bàn tay VẪN phải vung qua dây theo nhịp nhưng không chạm dây.',
+            'Khi đã quen ở 80 BPM, bắt đầu ghép vòng 4 hợp âm G–D–Em–C.'
+          ],
           mistakeFix: 'Mistake: Stopping the arm on beat 3, forcing an awkward double upstroke. Fix: Keep steady 8th-note arm motion nonstop.',
+          mistakeFixVi: 'Lỗi hay gặp: Dừng tay ở phách 3 khiến hai lần móc lên bị gượng. Cách sửa: Giữ tay quạt lên xuống liên tục như đồng hồ.',
           launchLabel: 'Jam Old Faithful Pattern',
+          launchLabelVi: 'Mở Đệm Hát G–D–Em–C',
           launchAction: { tab: 'jam', params: { progressionId: 'pop_g', patternId: 'old_faithful', bpm: 82 } }
         },
         {
           id: 's3_l3',
           title: '3.3 Your First Full 4-Chord Song',
+          titleVi: '3.3 Đệm Hoàn Chỉnh Ca Khúc Ballad / Pop 4 Hợp Âm',
           duration: '10 min',
+          durationVi: '10 phút',
           objective: 'Play G - D - Em - C smoothly in loop without pausing between bars.',
+          objectiveVi: 'Đệm liền mạch vòng G–D–Em–C hoặc rải Ballad Việt C–G–Am–Em không bị trễ phách đầu ô.',
           steps: [
             'Watch the "Up Next" chord preview card two beats before each bar ends.',
             'Keep strumming beat 4& cleanly even if your fretting hand starts lifting a split second early.',
             'Gradually increase BPM from 80 toward 96.'
           ],
+          stepsVi: [
+            'Liếc mắt xem ô hợp âm "Sắp Tới" trước khi kết thúc ô nhịp hiện tại 1–2 phách.',
+            'Tiếp tục quạt đều phách cuối dù tay trái chuẩn bị nhấc sang thế mới.',
+            'Tăng tốc độ dần từ 76 BPM lên 92–96 BPM khi đã vững nhịp.'
+          ],
           mistakeFix: 'Mistake: Pausing the rhythm hand while finding the next chord. Fix: Never stop the right hand — rhythm beats perfection.',
+          mistakeFixVi: 'Lỗi hay gặp: Dừng hẳn tay phải để dò bấm tay trái. Cách sửa: Không bao giờ dừng tay nhịp — giữ đúng nhịp quan trọng hơn hoàn hảo.',
           launchLabel: 'Play G–D–Em–C Jam',
+          launchLabelVi: 'Chơi Vòng Đệm G–D–Em–C',
           launchAction: { tab: 'jam', params: { progressionId: 'pop_g', bpm: 84 } }
         }
       ]
@@ -2249,47 +2468,78 @@
     {
       stage: 4,
       title: 'Blues, Rock & Dynamic Rhythm',
+      titleVi: 'Tiết Tấu Bolero, Blues & Hợp Âm Màu Sắc',
       goal: 'Add power chords, dominant 7th 12-bar blues, and sus/add9 acoustic sparkle.',
+      goalVi: 'Chinh phục hợp âm chặn Power, Blues 7, điệu Bolero Bùm-Chát và màu Sus2/Sus4.',
       lessons: [
         {
           id: 's4_l1',
           title: '4.1 Power Chords & String Muting',
+          titleVi: '4.1 Power Chord & Kỹ Thuật Chặn Dây Thừa',
           duration: '8 min',
+          durationVi: '8 phút',
           objective: 'Play movable 2-note/3-note power chords without ringing unwanted open strings.',
+          objectiveVi: 'Trượt các thế tay Power Chord di động gọn tiếng mà không bị vang lẫn dây buông.',
           steps: [
             'Shape G5 at fret 3 (root on 6th string) and rest your index finger softly across strings 1–3.',
             'Slide the rigid shape cleanly across E5 - G5 - A5 - C5.',
             'Try lightly resting your picking palm edge near the bridge saddles for tight palm muting.'
           ],
+          stepsVi: [
+            'Đặt thế G5 tại ngăn 3 (gốc trên dây 6) và thả lỏng phần thân ngón trỏ chạm hờ bịt nhẹ 3 dây dưới.',
+            'Giữ nguyên khung ngón tay, trượt gọn dọc cần đàn qua E5 – G5 – A5 – C5.',
+            'Thử tỳ nhẹ cạnh lòng bàn tay phải sát ngựa đàn để tạo tiếng đệm Palm Mute gọn chắc.'
+          ],
           mistakeFix: 'Mistake: Squeezing the power chord into a full barre by accident. Fix: Only press the fingertips on the 3 bass strings.',
+          mistakeFixVi: 'Lỗi hay gặp: Bấm chặt nhầm cả 6 dây làm mất lực ở ngón trỏ. Cách sửa: Chỉ dồn lực đầu ngón vào 2–3 dây trầm.',
           launchLabel: 'Jam Power Chord Riff',
+          launchLabelVi: 'Mở Đệm Power Chord',
           launchAction: { tab: 'jam', params: { progressionId: 'punk_power', bpm: 108 } }
         },
         {
           id: 's4_l2',
           title: '4.2 12-Bar Blues in E7, A7 & B7',
+          titleVi: '4.2 Vòng Blues 12 Ô Nhịp & Điệu Bolero Bùm–Chát',
           duration: '10 min',
+          durationVi: '10 phút',
           objective: 'Track a full 12-bar form using classic dominant 7th voicings.',
+          objectiveVi: 'Theo sát cấu trúc 12 ô nhịp với các hợp âm 7 (E7, A7, B7) và nhấn Bass rõ nhịp.',
           steps: [
             'Audit E7, A7, and B7 individually first so B7 feels comfortable.',
             'Follow the 12-bar Jam strip: 4 bars E7, 2 bars A7, 2 bars E7, then B7–A7–E7–B7 turnaround.',
             'Emphasize the bass string on beats 1 and 3.'
           ],
+          stepsVi: [
+            'Làm quen lần lượt E7, A7 và B7 sao cho ngón tay quen cấu trúc 12 ô.',
+            'Nhìn thanh ô nhịp trong tab Đệm Hát: 4 ô E7, 2 ô A7, 2 ô E7 rồi chuyển B7–A7–E7–B7.',
+            'Nhấn rõ tiếng Bass ở phách 1 và 3 để tạo cảm giác rộn ràng đúng chất Blues/Bolero.'
+          ],
           mistakeFix: 'Mistake: Losing track during bars 1–4 of E7. Fix: Count bars out loud: "1-2-3-4, 2-2-3-4, 3-2-3-4, 4-2-3-4".',
+          mistakeFixVi: 'Lỗi hay gặp: Quên số ô ở 4 ô đầu E7. Cách sửa: Đếm thầm số ô ở đầu mỗi phách 1: "1-2-3-4, 2-2-3-4...".',
           launchLabel: 'Play 12-Bar Blues in E',
+          launchLabelVi: 'Chơi Vòng Blues 12 Ô',
           launchAction: { tab: 'jam', params: { progressionId: 'blues_e', bpm: 96 } }
         },
         {
           id: 's4_l3',
           title: '4.3 Sus2, Sus4 & Cadd9 Embellishments',
+          titleVi: '4.3 Luyến Láyy Với Sus2, Sus4 & Cadd9',
           duration: '7 min',
+          durationVi: '7 phút',
           objective: 'Turn static acoustic chords into expressive moving melodies.',
+          objectiveVi: 'Tạo giai điệu chuyển động mượt mà ngay bên trong hợp âm Acoustic quen thuộc.',
           steps: [
             'Play D - Dsus4 - D - Dsus2 using just your pinky and middle finger while leaving index & ring anchored.',
             'Try the Folk Cadd9 progression (G - Cadd9 - Em7 - D) for seamless modern acoustic tone.'
           ],
+          stepsVi: [
+            'Đánh chuỗi D – Dsus4 – D – Dsus2 bằng cách thêm ngón út rồi nhấc ngón giữa trong khi vẫn giữ ngón neo.',
+            'Thử vòng Folk G – Cadd9 – Em7 – D để nghe âm thanh trong trẻo hiện đại.'
+          ],
           mistakeFix: 'Mistake: Moving the whole hand for sus chords. Fix: Keep the base triad intact and toggle a single finger.',
+          mistakeFixVi: 'Lỗi hay gặp: Nhấc cả bàn tay khi gặp hợp âm sus. Cách sửa: Giữ nguyên khung hợp âm gốc và chỉ bật/tắt 1 ngón.',
           launchLabel: 'Jam Sus Ornament Groove',
+          launchLabelVi: 'Tập Đệm Hợp Âm Sus',
           launchAction: { tab: 'jam', params: { progressionId: 'sus_groove', bpm: 88 } }
         }
       ]
@@ -2297,48 +2547,80 @@
     {
       stage: 5,
       title: 'Fretboard Navigation & Soloing',
+      titleVi: 'Thuộc Nốt Trên Cần Đàn & Solo Ngũ Cung',
       goal: 'Unlock the neck beyond fret 3 with landmark notes and CAGED pentatonic boxes.',
+      goalVi: 'Làm chủ tên nốt ngoài ngăn 3 với các chấm mốc và 5 hộp âm giai Ngũ Cung (CAGED).',
       lessons: [
         {
           id: 's5_l1',
           title: '5.1 Mapping Low E & A String Notes',
+          titleVi: '5.1 Ghi Nhớ Nốt Chủ Âm Trên Dây 6 & Dây 5',
           duration: '7 min',
+          durationVi: '7 phút',
           objective: 'Know every natural note on strings 6 & 5 to place any barre chord or scale instantly.',
+          objectiveVi: 'Nhận diện nhanh các nốt trên dây E (6) và A (5) để dịch hợp âm chặn hay tìm tông tức thì.',
           steps: [
             'Memorize the inlay dot landmarks on the 6th string: Fret 3 = G, Fret 5 = A, Fret 7 = B, Fret 8 = C, Fret 10 = D.',
             'Memorize the 5th string dots: Fret 2 = B, Fret 3 = C, Fret 5 = D, Fret 7 = E.',
             'Test yourself with the E & A Barre Roots fretboard quiz.'
           ],
+          stepsVi: [
+            'Nhớ các chấm mốc trên dây 6: Ngăn 3 = G, Ngăn 5 = A, Ngăn 7 = B, Ngăn 8 = C, Ngăn 10 = D.',
+            'Nhớ các chấm mốc trên dây 5: Ngăn 2 = B, Ngăn 3 = C, Ngăn 5 = D, Ngăn 7 = E.',
+            'Kiểm tra phản xạ bằng bài tập đoán nốt dây 6 & dây 5.'
+          ],
           mistakeFix: 'Mistake: Counting up from open strings every time. Fix: Anchor on frets 3, 5, and 7 directly.',
+          mistakeFixVi: 'Lỗi hay gặp: Lúc nào cũng phải đếm từ ngăn 0 lên. Cách sửa: Thuộc thẳng mốc ngăn 3, 5, 7 rồi suy ra ngăn bên cạnh.',
           launchLabel: 'Drill E & A String Notes',
+          launchLabelVi: 'Luyện Nốt Dây 6 & Dây 5',
           launchAction: { tab: 'drills', params: { subMode: 'fretboard', scope: 'ea_roots' } }
         },
         {
           id: 's5_l2',
           title: '5.2 A Minor Pentatonic Box 1',
+          titleVi: '5.2 Âm Giai Ngũ Cung La Thứ (Box 1)',
           duration: '9 min',
+          durationVi: '9 phút',
           objective: 'Play the most versatile guitar soloing box cleanly up and down.',
+          objectiveVi: 'Chạy mượt mà hộp thế Ngũ Cung đa năng nhất trên cần đàn ở ngăn 5.',
           steps: [
             'Place your index finger at fret 5 (A root on 6th string) and assign one finger per fret (5-6-7-8).',
             'Pluck upward and downward in Box 1, paying special attention to the highlighted orange Root notes (A).',
             'Listen to how resting phrases on a Root note sounds resolved.'
           ],
+          stepsVi: [
+            'Đặt ngón trỏ tại ngăn 5 (nốt gốc A trên dây 6), mỗi ngón phụ trách đúng 1 ngăn từ 5–8.',
+            'Chạy lên rồi xuống hộp Box 1, chú ý vị trí các nốt Chủ âm (Root) tô màu cam.',
+            'Lắng nghe cảm giác câu solo dừng nghỉ đúng nốt Chủ âm nghe êm ái và trọn vẹn.'
+          ],
           mistakeFix: 'Mistake: Using only index and ring fingers for everything. Fix: Let your pinky grab the 8th fret on strings 6, 2, and 1.',
+          mistakeFixVi: 'Lỗi hay gặp: Chỉ dùng 2 ngón trỏ & áp út để chạy nốt. Cách sửa: Tập cho ngón út bấm ngăn 8 trên dây 6, 2 và 1.',
           launchLabel: 'Open A Minor Pentatonic',
+          launchLabelVi: 'Mở Âm Giai Am Pentatonic',
           launchAction: { tab: 'fretboard', params: { root: 9, scaleId: 'minor_pentatonic', position: 1 } }
         },
         {
           id: 's5_l3',
           title: '5.3 Chord-Tone Targeting on the Fretboard',
+          titleVi: '5.3 Nhắm Nốt Hợp Âm Khi Solo (Chord-Tone)',
           duration: '8 min',
+          durationVi: '8 phút',
           objective: 'See how chord shapes live inside your scale boxes.',
+          objectiveVi: 'Nhìn thấy dáng hợp âm nằm ẩn ngay bên trong thế bấm âm giai để solo ăn khớp nền nhạc.',
           steps: [
             'In Key of G Major (Full Neck or Box 1), turn on the "I · G" Chord Tone overlay.',
             'Notice how the ringed chord tones outline a playable G chord right inside the scale.',
             'Practice ending short 4-note licks on ringed chord tones.'
           ],
+          stepsVi: [
+            'Chọn Tone Sol Trưởng (G Major) trên Cần Đàn, bật lớp phủ hợp âm "I · G".',
+            'Quan sát các nốt có viền nổi bật xếp đúng thành hình hợp âm G bên trong âm giai.',
+            'Tập kết thúc câu solo 4 nốt rơi trúng vào các nốt có viền để câu đàn có hồn.'
+          ],
           mistakeFix: 'Mistake: Wandering up and down scale boxes robotically. Fix: Target chord tones on strong beats.',
+          mistakeFixVi: 'Lỗi hay gặp: Chạy lên xuống thang âm đều tăm tắp như máy. Cách sửa: Nhắm thẳng nốt hợp âm vào phách mạnh.',
           launchLabel: 'Explore G Major Chord Tones',
+          launchLabelVi: 'Xem Nốt Hợp Âm Trên Cần Đàn',
           launchAction: { tab: 'fretboard', params: { root: 7, scaleId: 'major', position: 1, overlayIdx: 0 } }
         }
       ]
@@ -2346,47 +2628,78 @@
     {
       stage: 6,
       title: 'Barre Chords, 7ths & Ear Training',
+      titleVi: 'Hợp Âm Chặn (Barre), Bậc 7 & Luyện Tai',
       goal: 'Conquer full barre shapes, colorful jazz 7ths, and recognize sounds by ear.',
+      goalVi: 'Chinh phục thế chặn F/Bm nhẹ tay, hợp âm Jazz 7th và nhận diện màu hợp âm bằng tai.',
       lessons: [
         {
           id: 's6_l1',
           title: '6.1 Conquering F Major & Bm Barre Chords',
+          titleVi: '6.1 Chinh Phục Hợp Âm Chặn F & Bm Không Mỏi Tay',
           duration: '10 min',
+          durationVi: '10 phút',
           objective: 'Build clean barre technique without thumb fatigue.',
+          objectiveVi: 'Bấm thế chặn sạch 6 dây bằng đòn bẩy cánh tay thay vì bóp cứng ngón cái.',
           steps: [
             'Start with F Mini-Barre (4 strings) or Gm at fret 3 where string tension is gentler.',
             'Use the side edge of your index finger and pull slightly back with your strumming-side arm counterbalancing.',
             'Practice switching between C and F or G and Bm slowly.'
           ],
+          stepsVi: [
+            'Bắt đầu từ thế F rút gọn (4 dây) hoặc Gm tại ngăn 3 nơi lực căng dây nhẹ hơn ngăn 1.',
+            'Dùng cạnh ngoài hơi cứng của ngón trỏ xoay nhẹ 15° về phía lược đàn thay vì ép phần thịt mềm.',
+            'Tập chuyển chậm C ↔ F và G ↔ Bm cho đến khi từng dây vang rõ.'
+          ],
           mistakeFix: 'Mistake: Pressing flat fleshy finger pads straight down. Fix: Roll index 15 degrees toward the nut onto its firmer outer edge.',
+          mistakeFixVi: 'Lỗi hay gặp: Úp thẳng phần thịt mềm mặt dưới ngón trỏ lên dây. Cách sửa: Lăn nhẹ ngón trỏ 15° sang cạnh ngoài sát thanh phím.',
           launchLabel: 'Inspect F Major Voicings',
+          launchLabelVi: 'Xem Các Thế Tay Hợp Âm F',
           launchAction: { tab: 'chords', params: { mode: 'library', chordId: 'F', voicingIdx: 1 } }
         },
         {
           id: 's6_l2',
           title: '6.2 Expressive Major 7th & Minor 7th Colors',
+          titleVi: '6.2 Sắc Thái Hợp Âm Maj7 & Min7 Sang Trọng',
           duration: '8 min',
+          durationVi: '8 phút',
           objective: 'Hear and play the lush neo-soul / jazz ii–V–I progression.',
+          objectiveVi: 'Cảm nhận màu sắc bay bổng của vòng hòa âm Jazz/Ballad ii–V–I (Dm7 – G7 – Cmaj7).',
           steps: [
             'Compare C Major with Cmaj7 (one finger lifted!) to hear the delicate 7th shimmer.',
             'Jam the Dm7 – G7 – Cmaj7 progression slowly at 80 BPM.'
           ],
+          stepsVi: [
+            'So sánh tiếng C Trưởng với Cmaj7 (chỉ cần nhấc 1 ngón trỏ!) để nghe độ ngân rất tình.',
+            'Chơi thử vòng Dm7 – G7 – Cmaj7 chậm rãi ở 80 BPM.'
+          ],
           mistakeFix: 'Mistake: Strumming lush 7th chords too aggressively. Fix: Brush lightly or arpeggiate strings 5-4-3-2.',
+          mistakeFixVi: 'Lỗi hay gặp: Quạt quá mạnh làm nhòe màu nốt bậc 7. Cách sửa: Quạt thật nhẹ hoặc rải êm dây 5-4-3-2.',
           launchLabel: 'Jam Jazz ii–V–I',
+          launchLabelVi: 'Đệm Vòng Jazz ii–V–I',
           launchAction: { tab: 'jam', params: { progressionId: 'jazz_ii_v_i', bpm: 80 } }
         },
         {
           id: 's6_l3',
           title: '6.3 Hearing Chord Qualities & Intervals',
+          titleVi: '6.3 Luyện Tai Phân Biệt Hợp Âm & Quãng',
           duration: '6 min',
+          durationVi: '6 phút',
           objective: 'Identify Major, Minor, Dominant 7th, and Major 7th chords purely by ear.',
+          objectiveVi: 'Nhận diện tính chất Trưởng, Thứ, 7, Maj7 thuần túy bằng thính giác.',
           steps: [
             'Open the Guitar Ear Trainer in Chord Qualities mode.',
             'Close your eyes while pressing Play Strum, then Play Arpeggio if you need to hear the 3rd or 7th clearly.',
             'Aim for a 10-answer streak.'
           ],
+          stepsVi: [
+            'Mở tab Luyện Tập → Luyện Tai Cảm Âm ở chế độ Hợp Âm.',
+            'Nhắm mắt bấm Nghe Quạt Hợp Âm, nếu chưa rõ hãy bấm Nghe Rải Từng Nốt để nghe bậc 3 & bậc 7.',
+            'Thử đạt chuỗi 10 câu đúng liên tiếp!'
+          ],
           mistakeFix: 'Mistake: Guessing immediately without hearing the arpeggio. Fix: Sing the lowest and middle notes to feel the major vs minor mood.',
+          mistakeFixVi: 'Lỗi hay gặp: Chọn vội khi chưa nghe kỹ màu sắc vui/buồn. Cách sửa: Ngân nga nốt giữa để cảm nhận rõ quãng 3 trưởng vs thứ.',
           launchLabel: 'Start Ear Training Drill',
+          launchLabelVi: 'Bắt Đầu Luyện Tai',
           launchAction: { tab: 'drills', params: { subMode: 'ear', earMode: 'chords' } }
         }
       ]
@@ -2394,48 +2707,109 @@
     {
       stage: 7,
       title: 'Nhạc Lý Thực Hành & Dò Tone Bài Hát',
+      titleEn: 'Practical Music Theory & Song Key Detection',
+      titleVi: 'Nhạc Lý Thực Hành & Dò Tone Bài Hát',
       goal: 'Nắm vững Vòng Bậc 5, bộ 7 hợp âm theo giọng, cấu tạo hợp âm và kỹ năng tự dò tone + kẹp Capo cho mọi ca khúc.',
+      goalEn: 'Master the Circle of Fifths, 7 diatonic chords in any key, chord formulas, and song key/Capo detection.',
+      goalVi: 'Nắm vững Vòng Bậc 5, bộ 7 hợp âm theo giọng, cấu tạo hợp âm và kỹ năng tự dò tone + kẹp Capo cho mọi ca khúc.',
       lessons: [
         {
           id: 's7_l1',
           title: '7.1 Vòng Bậc 5 & Bộ Hợp Âm Trong Giọng',
+          titleEn: '7.1 Circle of Fifths & Diatonic Key Family',
+          titleVi: '7.1 Vòng Bậc 5 & Bộ Hợp Âm Trong Giọng',
           duration: '8 min',
+          durationVi: '8 phút',
           objective: 'Hiểu quy luật I–ii–iii–IV–V–vi–vii° và lý do 6 hợp âm hàng xóm luôn hòa hợp với nhau.',
+          objectiveEn: 'Understand I–ii–iii–IV–V–vi–vii° and why the 6 neighboring chords naturally belong together.',
+          objectiveVi: 'Hiểu quy luật I–ii–iii–IV–V–vi–vii° và lý do 6 hợp âm hàng xóm luôn hòa hợp với nhau.',
           steps: [
             'Mở tab Nhạc Lý (Music Theory) và bấm vào giọng G Major trên Vòng Bậc 5.',
             'Quan sát 6 hợp âm sáng lên xung quanh G: I (G), IV (C), V (D) và 3 hợp âm thứ song song Em, Am, Bm.',
             'Thử chuyển sang giọng Song Song (Relative Minor) Em và nghe sự thay đổi màu sắc chủ âm.'
           ],
+          stepsEn: [
+            'Open the Music Theory tab and click G Major on the Circle of Fifths.',
+            'Observe the 6 illuminated neighbors: I (G), IV (C), V (D) plus relative minors Em, Am, Bm.',
+            'Switch to Relative Minor Em to hear how tonal gravity shifts.'
+          ],
+          stepsVi: [
+            'Mở tab Nhạc Lý và bấm vào giọng G Major trên Vòng Bậc 5.',
+            'Quan sát 6 hợp âm sáng lên xung quanh G: I (G), IV (C), V (D) và 3 hợp âm thứ song song Em, Am, Bm.',
+            'Thử chuyển sang giọng Song Song Em và nghe sự thay đổi màu sắc chủ âm.'
+          ],
           mistakeFix: 'Lỗi thường gặp: Học vẹt hợp âm từng bài mà không biết chúng cùng một giọng. Cách sửa: Luôn quy về bậc I–IV–V–vi để nhớ bài nhanh gấp 5 lần.',
+          mistakeFixEn: 'Mistake: Memorizing isolated chord lists blindly. Fix: Map songs back to I–IV–V–vi Roman numerals.',
+          mistakeFixVi: 'Lỗi thường gặp: Học vẹt hợp âm từng bài mà không biết chúng cùng một giọng. Cách sửa: Luôn quy về bậc I–IV–V–vi để nhớ bài nhanh gấp 5 lần.',
           launchLabel: 'Mở Vòng Bậc 5',
+          launchLabelEn: 'Open Circle of Fifths',
+          launchLabelVi: 'Mở Vòng Bậc 5',
           launchAction: { tab: 'theory', params: { subMode: 'cof', root: 7, mode: 'major' } }
         },
         {
           id: 's7_l2',
           title: '7.2 Cấu Tạo Hợp Âm & Quãng Trên Cần Đàn',
+          titleEn: '7.2 Chord Construction & Fretboard Intervals',
+          titleVi: '7.2 Cấu Tạo Hợp Âm & Quãng Trên Cần Đàn',
           duration: '8 min',
+          durationVi: '8 phút',
           objective: 'Phân biệt hợp âm Trưởng (1-3-5), Thứ (1-b3-5), 7 (1-3-5-b7), Maj7 (1-3-5-7) và Sus từ công thức quãng.',
+          objectiveEn: 'Distinguish Major, Minor, Dominant 7th, Maj7, and Sus chords from interval formulas.',
+          objectiveVi: 'Phân biệt hợp âm Trưởng (1-3-5), Thứ (1-b3-5), 7 (1-3-5-b7), Maj7 (1-3-5-7) và Sus từ công thức quãng.',
           steps: [
             'Vào mục Ghép Hợp Âm & Quãng, chọn gốc C rồi đổi lần lượt Major → Minor → Maj7 → 7 → Sus4.',
             'Nghe sự khác biệt chỉ bằng 1 nốt thay đổi (b3 tạo buồn, b7 tạo màu blues/hút về chủ âm).',
             'Bấm nghe các quãng cơ bản từ Quãng 3 thứ đến Quãng 8 để luyện tai.'
           ],
+          stepsEn: [
+            'Open Chord Builder & Intervals, select root C, and cycle Major → Minor → Maj7 → 7 → Sus4.',
+            'Hear how shifting one interval transforms mood (b3 brings warmth/sadness, b7 adds dominant pull).',
+            'Click through the 13 interval buttons to train ear recognition.'
+          ],
+          stepsVi: [
+            'Vào mục Ghép Hợp Âm & Quãng, chọn gốc C rồi đổi lần lượt Major → Minor → Maj7 → 7 → Sus4.',
+            'Nghe sự khác biệt chỉ bằng 1 nốt thay đổi (b3 tạo buồn, b7 tạo màu blues/hút về chủ âm).',
+            'Bấm nghe các quãng cơ bản từ Quãng 3 thứ đến Quãng 8 để luyện tai.'
+          ],
           mistakeFix: 'Lỗi thường gặp: Nhầm lẫn giữa C7 (át, căng) và Cmaj7 (êm, bay bổng). Cách sửa: Nghe nốt bậc 7 cách quãng 8 1 cung (b7) hay nửa cung (7 trưởng).',
+          mistakeFixEn: 'Mistake: Confusing Dominant 7th (C7) with Major 7th (Cmaj7). Fix: Compare the b7 blues pull vs the dreamy natural 7th.',
+          mistakeFixVi: 'Lỗi thường gặp: Nhầm lẫn giữa C7 (át, căng) và Cmaj7 (êm, bay bổng). Cách sửa: Nghe nốt bậc 7 cách quãng 8 1 cung (b7) hay nửa cung (7 trưởng).',
           launchLabel: 'Mở Ghép Hợp Âm',
+          launchLabelEn: 'Open Chord Builder',
+          launchLabelVi: 'Mở Ghép Hợp Âm',
           launchAction: { tab: 'theory', params: { subMode: 'builder' } }
         },
         {
           id: 's7_l3',
           title: '7.3 Dò Tone Bài Hát & Chọn Thế Tay Capo',
+          titleEn: '7.3 Song Key Detection & Smart Capo Shapes',
+          titleVi: '7.3 Dò Tone Bài Hát & Chọn Thế Tay Capo',
           duration: '10 min',
+          durationVi: '10 phút',
           objective: 'Xác định tone gốc từ file nhạc hoặc danh sách hợp âm và kẹp Capo chuyển về thế bấm dễ.',
+          objectiveEn: 'Detect the tonal key from audio files, YouTube, or HopAmChuan sheets and pick easy Capo shapes.',
+          objectiveVi: 'Xác định tone gốc từ file nhạc hoặc danh sách hợp âm và kẹp Capo chuyển về thế bấm dễ.',
           steps: [
             'Mở tab Dò Tone & Hợp Âm, chạy thử bài mẫu Eb Major hoặc dán hợp âm một bài hát bạn thích.',
             'Xem các giọng ứng viên, bậc La Mã (I–V–vi–IV) và những hợp âm vay mượn ngoài giọng.',
             'Thử gợi ý Capo 1 (+D) hoặc Capo 3 (+C) để chơi ca khúc tone Eb mà không cần bấm hợp âm chặn.'
           ],
+          stepsEn: [
+            'Open Song Key Finder, analyze the Eb Major demo track or paste chords from your favorite song.',
+            'Inspect top candidate keys, Roman numeral degrees, and any borrowed chords.',
+            'Apply Capo 1 (+D shapes) or Capo 3 (+C shapes) to play Eb smoothly with open chords.'
+          ],
+          stepsVi: [
+            'Mở tab Dò Tone & Hợp Âm, chạy thử bài mẫu Eb Major hoặc dán hợp âm một bài hát bạn thích.',
+            'Xem các giọng ứng viên, bậc La Mã (I–V–vi–IV) và những hợp âm vay mượn ngoài giọng.',
+            'Thử gợi ý Capo 1 (+D) hoặc Capo 3 (+C) để chơi ca khúc tone Eb mà không cần bấm hợp âm chặn.'
+          ],
           mistakeFix: 'Lỗi thường gặp: Đánh nguyên tone gốc nhiều dấu giáng/thăng khiến tay mỏi. Cách sửa: Dùng bảng Capo để giữ nguyên cao độ ca sĩ mà vẫn bấm thế mở C hoặc G.',
+          mistakeFixEn: 'Mistake: Struggling with dense flat/sharp barre keys. Fix: Use the Capo recommender to unlock open C or G shapes at original pitch.',
+          mistakeFixVi: 'Lỗi thường gặp: Đánh nguyên tone gốc nhiều dấu giáng/thăng khiến tay mỏi. Cách sửa: Dùng bảng Capo để giữ nguyên cao độ ca sĩ mà vẫn bấm thế mở C hoặc G.',
           launchLabel: 'Mở Công Cụ Dò Tone',
+          launchLabelEn: 'Open Song Key Finder',
+          launchLabelVi: 'Mở Công Cụ Dò Tone',
           launchAction: { tab: 'analyzer', params: { subMode: 'audio' } }
         }
       ]
@@ -2446,49 +2820,57 @@
     {
       id: 'quick_10',
       name: '10-Min Essential Daily',
+      nameVi: '10 Phút Khởi Động Hàng Ngày',
       totalMinutes: 10,
       description: 'Ideal daily maintenance for tight timing and crisp chord transitions.',
+      descriptionVi: 'Bài tập ngắn giữ cảm giác nhịp, lên dây chuẩn và chuyển hợp âm mượt mỗi ngày.',
       blocks: [
-        { title: 'Tune Up & Ear Check', minutes: 1, action: { tab: 'tuner', params: { tuning: 'standard' } } },
-        { title: '1-Minute Chord Switches (G ↔ C)', minutes: 3, action: { tab: 'chords', params: { mode: 'switch', chordA: 'G', chordB: 'C' } } },
-        { title: 'Old Faithful Song Jam (G-D-Em-C)', minutes: 4, action: { tab: 'jam', params: { progressionId: 'pop_g' } } },
-        { title: 'Fretboard Note Sprint', minutes: 2, action: { tab: 'drills', params: { subMode: 'fretboard', scope: 'open_5' } } }
+        { title: 'Tune Up & Ear Check', titleVi: 'Lên Dây & Kiểm Tra Cao Độ', minutes: 1, action: { tab: 'tuner', params: { tuning: 'standard' } } },
+        { title: '1-Minute Chord Switches (G ↔ C)', titleVi: 'Chuyển Nhanh 1 Phút (G ↔ C)', minutes: 3, action: { tab: 'chords', params: { mode: 'switch', chordA: 'G', chordB: 'C' } } },
+        { title: 'Old Faithful Song Jam (G-D-Em-C)', titleVi: 'Đệm Nhịp Vòng G–D–Em–C', minutes: 4, action: { tab: 'jam', params: { progressionId: 'pop_g' } } },
+        { title: 'Fretboard Note Sprint', titleVi: 'Ôn Tên Nốt Cần Đàn', minutes: 2, action: { tab: 'drills', params: { subMode: 'fretboard', scope: 'open_5' } } }
       ]
     },
     {
       id: 'campfire_20',
       name: '20-Min Rhythm & Strumming',
+      nameVi: '20 Phút Rải Ballad, Bolero & Quạt Chả',
       totalMinutes: 20,
       description: 'Locks in steady 8th-note groove, anchor chords, and 12-bar blues flow.',
+      descriptionVi: 'Luyện rải ngón Ballad Việt, điệu Bolero Bùm-Chát, ngón neo và giữ nhịp chắc chắn.',
       blocks: [
-        { title: 'Tune & 80 BPM Rhythm Warmup', minutes: 3, action: { tab: 'tuner', params: { bpm: 80 } } },
-        { title: 'Anchor Switch Ladder (C ↔ Am & D ↔ G)', minutes: 5, action: { tab: 'chords', params: { mode: 'switch', chordA: 'C', chordB: 'Am', bpm: 72 } } },
-        { title: 'Modern Folk Jam (G-Cadd9-Em7-D)', minutes: 6, action: { tab: 'jam', params: { progressionId: 'folk_cadd9' } } },
-        { title: '12-Bar Blues in E7', minutes: 6, action: { tab: 'jam', params: { progressionId: 'blues_e' } } }
+        { title: 'Tune & 80 BPM Rhythm Warmup', titleVi: 'Lên Dây & Tập Nhịp 80 BPM', minutes: 3, action: { tab: 'tuner', params: { bpm: 80 } } },
+        { title: 'Anchor Switch Ladder (C ↔ Am & D ↔ G)', titleVi: 'Luyện Ngón Neo (C ↔ Am)', minutes: 5, action: { tab: 'chords', params: { mode: 'switch', chordA: 'C', chordB: 'Am', bpm: 72 } } },
+        { title: 'V-Pop Canon Fingerpicking (C–G–Am–Em)', titleVi: 'Rải Ballad Canon Việt (C–G–Am–Em)', minutes: 6, action: { tab: 'jam', params: { progressionId: 'vpop_canon_c' } } },
+        { title: 'Bolero Classic Turnaround (Dm)', titleVi: 'Đệm Điệu Bolero Cổ Điển (Dm)', minutes: 6, action: { tab: 'jam', params: { progressionId: 'bolero_dm' } } }
       ]
     },
     {
       id: 'neck_15',
       name: '15-Min Fretboard & Ear Builder',
+      nameVi: '15 Phút Cần Đàn & Luyện Tai Cảm Âm',
       totalMinutes: 15,
       description: 'Connects pentatonic boxes, neck fluency, and active ear recognition.',
+      descriptionVi: 'Kết nối thế bấm âm giai Ngũ Cung, định vị nốt dây trầm và luyện tai nghe hợp âm.',
       blocks: [
-        { title: 'A Minor Pentatonic Box 1 & 2', minutes: 5, action: { tab: 'fretboard', params: { root: 9, scaleId: 'minor_pentatonic', position: 1 } } },
-        { title: 'E & A String Landmark Quiz', minutes: 4, action: { tab: 'drills', params: { subMode: 'fretboard', scope: 'ea_roots' } } },
-        { title: 'Chord Quality Ear Drill', minutes: 4, action: { tab: 'drills', params: { subMode: 'ear', earMode: 'chords' } } },
-        { title: 'Free Improv over Blues in A', minutes: 2, action: { tab: 'jam', params: { progressionId: 'blues_a' } } }
+        { title: 'A Minor Pentatonic Box 1 & 2', titleVi: 'Âm Giai Am Ngũ Cung Box 1', minutes: 5, action: { tab: 'fretboard', params: { root: 9, scaleId: 'minor_pentatonic', position: 1 } } },
+        { title: 'E & A String Landmark Quiz', titleVi: 'Đoán Nốt Mốc Dây 6 & Dây 5', minutes: 4, action: { tab: 'drills', params: { subMode: 'fretboard', scope: 'ea_roots' } } },
+        { title: 'Chord Quality Ear Drill', titleVi: 'Luyện Tai Nghe Chất Hợp Âm', minutes: 4, action: { tab: 'drills', params: { subMode: 'ear', earMode: 'chords' } } },
+        { title: 'Free Improv over Blues in A', titleVi: 'Ngẫu Hứng Trên Nền Blues La', minutes: 2, action: { tab: 'jam', params: { progressionId: 'blues_a' } } }
       ]
     },
     {
       id: 'theory_tone_15',
       name: '15-Min Music Theory & Tone Detective',
+      nameVi: '15 Phút Nhạc Lý & Dò Tone Bài Hát',
       totalMinutes: 15,
       description: 'Master diatonic chords, Capo transposition, and song key detection.',
+      descriptionVi: 'Thực hành bộ hợp âm theo giọng, dò tone từ audio/HopAmChuan và chọn Capo thông minh.',
       blocks: [
-        { title: 'Circle of Fifths: G & Am Harmony', minutes: 4, action: { tab: 'theory', params: { subMode: 'cof', root: 7, mode: 'major' } } },
-        { title: 'Analyze Song Audio & Track Chords', minutes: 5, action: { tab: 'analyzer', params: { subMode: 'audio' } } },
-        { title: 'Capo Transposition & Chord Sheet', minutes: 3, action: { tab: 'analyzer', params: { subMode: 'text' } } },
-        { title: 'Song Key & Function Quiz', minutes: 3, action: { tab: 'drills', params: { subMode: 'theory' } } }
+        { title: 'Circle of Fifths: G & Am Harmony', titleVi: 'Vòng Bậc 5: Bộ Hợp Âm Giọng Sol', minutes: 4, action: { tab: 'theory', params: { subMode: 'cof', root: 7, mode: 'major' } } },
+        { title: 'Analyze Song Audio & Track Chords', titleVi: 'Dò Tone & Hợp Âm Từ Audio', minutes: 5, action: { tab: 'analyzer', params: { subMode: 'audio' } } },
+        { title: 'Capo Transposition & Chord Sheet', titleVi: 'Phân Tích Sheet Hợp Âm & Capo', minutes: 3, action: { tab: 'analyzer', params: { subMode: 'text' } } },
+        { title: 'Song Key & Function Quiz', titleVi: 'Trắc Nghiệm Dò Tone & Bậc', minutes: 3, action: { tab: 'drills', params: { subMode: 'theory' } } }
       ]
     }
   ];

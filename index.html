@@ -26,6 +26,16 @@
             <option value="acoustic" data-i18n="toneAcoustic">Acoustic Dây Sắt</option>
             <option value="electric" data-i18n="toneElectric">Electric Sạch</option>
             <option value="nylon" data-i18n="toneNylon">Nylon Cổ Điển</option>
+            <option value="warm_lofi" data-i18n="toneWarmLofi">Dịu Tai (Tập Lâu)</option>
+          </select>
+        </label>
+
+        <label class="fc-flex-row" style="gap:6px; font-size:12px; color:var(--muted-foreground);">
+          <span data-i18n="lblReverb">Không gian</span>
+          <select id="global-reverb-select" class="fc-select" aria-label="Room reverb preset">
+            <option value="room" data-i18n="revRoom">Phòng Gỗ</option>
+            <option value="hall" data-i18n="revHall">Hội Trường</option>
+            <option value="off" data-i18n="revOff">Khô (Dry)</option>
           </select>
         </label>
 
@@ -161,6 +171,7 @@
                 <div class="fc-flex-row">
                   <button id="an-send-jam-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anSendJam">Chuyển Sang Đệm Hát</button>
                   <button id="an-send-fb-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anSendFretboard">Mở Âm Giai Trên Cần Đàn</button>
+                  <button id="an-export-sheet-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anExportSheet">Xuất Sang Sổ Hợp Âm</button>
                 </div>
               </div>
               <div id="an-candidates-list" class="fc-flex-row"></div>
@@ -173,19 +184,37 @@
                   <button id="an-restart-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anRestartTrack">Phát Từ Đầu</button>
                   <span id="an-time-display" class="fc-badge fc-mono">00:00 / 00:00</span>
                 </div>
-                <label class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
-                  <span data-i18n="anCapoLabel">Thử Kẹp Capo</span>
-                  <select id="an-capo-select" class="fc-select" aria-label="Analyzer capo view">
-                    <option value="0">0 (Gốc)</option>
-                    <option value="1">Capo 1</option>
-                    <option value="2">Capo 2</option>
-                    <option value="3">Capo 3</option>
-                    <option value="4">Capo 4</option>
-                    <option value="5">Capo 5</option>
-                    <option value="6">Capo 6</option>
-                    <option value="7">Capo 7</option>
-                  </select>
-                </label>
+
+                <div class="fc-flex-row">
+                  <label class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
+                    <span data-i18n="anSpeedLabel">Tốc độ</span>
+                    <select id="an-speed-select" class="fc-select" aria-label="Playback speed">
+                      <option value="0.6">0.6x</option>
+                      <option value="0.75">0.75x</option>
+                      <option value="0.85">0.85x</option>
+                      <option value="1" selected>1.0x</option>
+                    </select>
+                  </label>
+
+                  <button id="an-loop-a-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anLoopSetA">Đặt A</button>
+                  <button id="an-loop-b-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anLoopSetB">Đặt B</button>
+                  <button id="an-loop-clear-btn" type="button" class="fc-btn fc-btn-sm fc-hidden" data-i18n="anLoopClear">Xóa A–B</button>
+                  <span id="an-loop-badge" class="fc-badge fc-badge-success fc-mono fc-hidden">A–B</span>
+
+                  <label class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
+                    <span data-i18n="anCapoLabel">Thử Kẹp Capo</span>
+                    <select id="an-capo-select" class="fc-select" aria-label="Analyzer capo view">
+                      <option value="0">0 (Gốc)</option>
+                      <option value="1">Capo 1</option>
+                      <option value="2">Capo 2</option>
+                      <option value="3">Capo 3</option>
+                      <option value="4">Capo 4</option>
+                      <option value="5">Capo 5</option>
+                      <option value="6">Capo 6</option>
+                      <option value="7">Capo 7</option>
+                    </select>
+                  </label>
+                </div>
               </div>
 
               <span class="fc-label" data-i18n="anWaveformTitle">Sóng Âm &amp; Trục Thời Gian Hợp Âm (nhấp để tua)</span>
@@ -811,6 +840,7 @@
               </label>
               <button id="jam-loop-btn" type="button" class="fc-btn fc-btn-sm is-selected" data-i18n="jamLoop">Lặp lại</button>
               <button id="jam-click-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="jamClick">Phách gõ</button>
+              <button id="jam-countin-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="jamCountIn">Đếm nhịp</button>
               <button id="jam-mobile-opts-btn" type="button" class="fc-btn fc-btn-sm fc-mobile-toggle" data-i18n="jamBuilder">Tùy chỉnh</button>
             </div>
           </div>

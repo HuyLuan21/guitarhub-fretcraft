@@ -46,7 +46,7 @@ test('YIN detects pure sine frequencies across D2–G5 within +/-1.5 cents at 44
 
 test('YIN detects synthesized Karplus-Strong guitar plucks within +/-1.5 cents across all tone modes', () => {
   const sr = 44100;
-  for (const mode of ['acoustic', 'electric', 'nylon']) {
+  for (const mode of ['acoustic', 'electric', 'nylon', 'warm_lofi']) {
     for (const target of GUITAR_TARGETS) {
       const full = AudioMod.synthesizeKarplusStrongSamples(target.freq, sr, 1.5, mode, 42);
       // Sample sustain slice after initial pick transient (~120ms in)

@@ -211,7 +211,13 @@ test('HopAmChuan sheet parser handles metadata headers, sections, and extended c
   assert.equal(res.sheet.meta.declaredTone, 'Dm');
   assert.equal(res.sheet.meta.declaredCapo, 2);
   assert.equal(res.sheet.meta.declaredRhythm, 'Bolero');
-  assert.equal(res.sheet.meta.suggestedPatternId, 'half_time');
+  assert.equal(res.sheet.meta.suggestedPatternId, 'bolero_classic');
+
+  const slowRockRes = Analyzer.analyzeChordText('Tone: Em\nĐiệu: Slow Rock\n[Em]A [Am]B [D]C [G]D');
+  assert.equal(slowRockRes.sheet.meta.suggestedPatternId, 'slow_rock_6_8');
+
+  const balladRes = Analyzer.analyzeChordText('Tone: C\nĐiệu: Rải Ballad\n[C]A [G]B [Am]C [F]D');
+  assert.equal(balladRes.sheet.meta.suggestedPatternId, 'fingerpick_ballad');
 
   // Verify extended chords resolve cleanly in music-data.js without crashing
   for (const sym of ['Dm7', 'Gm9', 'A7sus4', 'Cmaj9', 'Em7b5']) {

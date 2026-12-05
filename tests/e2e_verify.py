@@ -218,18 +218,34 @@ def assert_clean_errors(errs, label):
 
 
 def run_functional_suite(page, wav_path: pathlib.Path, label: str, companion_port: int, capture_shots=False):
-    # 0. Verify Vietnamese default + Language Toggle to EN & back to VI
+    # 0. Verify Vietnamese default + Tone/Reverb selectors + Language Toggle to EN & back to VI
     page.wait_for_selector('#panel-learn')
     assert 'Lộ Trình' in page.inner_text('#tab-btn-learn')
     assert 'Dò Tone' in page.inner_text('#tab-btn-analyzer')
     assert 'Nhạc Lý' in page.inner_text('#tab-btn-theory')
+    assert 'Chặng 1:' in page.inner_text('#curriculum-stage-title')
     assert_layout_and_fonts(page, f'{label}:learn_vi')
+
+    page.select_option('#global-tone-select', 'warm_lofi')
+    assert page.locator('#global-tone-select').input_value() == 'warm_lofi'
+    for rev in ('hall', 'off', 'room'):
+        page.select_option('#global-reverb-select', rev)
+        assert page.locator('#global-reverb-select').input_value() == rev
+    page.select_option('#global-tone-select', 'acoustic')
+
+    if capture_shots:
+        time.sleep(0.12)
+        page.screenshot(path=str(SCRATCH_DIR / 'desktop_dark_learn.png'))
 
     page.click('#global-lang-btn')
     assert 'Learn' in page.inner_text('#tab-btn-learn')
     assert 'Song Key Finder' in page.inner_text('#tab-btn-analyzer')
+    page.click('#stage-pill-7')
+    assert 'Stage 7:' in page.inner_text('#curriculum-stage-title')
     page.click('#global-lang-btn')
     assert 'Lộ Trình' in page.inner_text('#tab-btn-learn')
+    page.click('#stage-pill-1')
+    assert 'Chặng 1:' in page.inner_text('#curriculum-stage-title')
 
     # 1. Learn Tab (Stage 1 + Stage 7 deep link)
     page.click('#lesson-complete-s1_l1')
@@ -307,6 +323,14 @@ def run_functional_suite(page, wav_path: pathlib.Path, label: str, companion_por
     page.select_option('#an-capo-select', '2')
     assert 'F' in page.inner_text('#an-curr-chord-sym')
     page.select_option('#an-capo-select', '0')
+
+    page.select_option('#an-speed-select', '0.75')
+    assert page.locator('#an-speed-select').input_value() == '0.75'
+    page.click('#an-loop-a-btn')
+    page.click('#an-loop-b-btn')
+    assert not page.locator('#an-loop-badge').evaluate("el => el.classList.contains('fc-hidden')")
+    assert not page.locator('#an-loop-clear-btn').evaluate("el => el.classList.contains('fc-hidden')")
+    assert 'A–B:' in page.inner_text('#an-loop-badge')
     assert_layout_and_fonts(page, f'{label}:analyzer_audio')
     if capture_shots:
         time.sleep(0.12)
@@ -316,10 +340,18 @@ def run_functional_suite(page, wav_path: pathlib.Path, label: str, companion_por
         page.screenshot(path=str(SCRATCH_DIR / 'desktop_dark_analyzer_wave.png'))
         page.evaluate("window.scrollTo(0, 0)")
 
-    # Send to Jam and come back
+    page.click('#an-loop-clear-btn')
+    assert page.locator('#an-loop-badge').evaluate("el => el.classList.contains('fc-hidden')")
+    page.select_option('#an-speed-select', '1')
+
+    # Send to Jam and come back, then Export to HopAmChuan Chord Sheet
     page.click('#an-send-jam-btn')
     assert not page.locator('#panel-jam').evaluate("el => el.classList.contains('fc-hidden')")
     page.click('#tab-btn-analyzer')
+    page.click('#an-export-sheet-btn')
+    assert not page.locator('#analyzer-text-view').evaluate("el => el.classList.contains('fc-hidden')")
+    assert not page.locator('#analyzer-text-results').evaluate("el => el.classList.contains('fc-hidden')")
+    assert page.inner_text('#an-txt-key').strip() != '—'
 
     # 3c. YouTube URL Detector & Companion Extraction
     page.click('#an-sub-youtube')
@@ -416,7 +448,8 @@ def run_functional_suite(page, wav_path: pathlib.Path, label: str, companion_por
     page.fill('#chord-search-input', 'F')
     page.click('#chord-pick-F')
     page.select_option('#chord-capo-select', '2')
-    assert 'Sounds as G' in page.inner_text('#chord-capo-badge')
+    capo_badge = page.inner_text('#chord-capo-badge')
+    assert ('Vang thành G' in capo_badge) or ('Sounds as G' in capo_badge), f"Unexpected capo badge: {capo_badge}"
     page.select_option('#chord-capo-select', '0')
     page.fill('#chord-search-input', '')
     assert_layout_and_fonts(page, f'{label}:chords_lib')
@@ -426,10 +459,23 @@ def run_functional_suite(page, wav_path: pathlib.Path, label: str, companion_por
     initial_bars = page.locator('#jam-bar-strip .fc-bar-tile').count()
     page.click('#jam-add-chord-btn')
     assert page.locator('#jam-bar-strip .fc-bar-tile').count() == initial_bars + 1
+
+    page.select_option('#jam-pattern-select', 'fingerpick_ballad')
+    assert page.locator('#jam-strum-rail-host svg').count() >= 1
+    assert len(page.inner_text('#jam-pattern-feel').strip()) > 0
+    page.select_option('#jam-pattern-select', 'bolero_classic')
+    assert page.locator('#jam-strum-rail-host svg').count() >= 1
+
+    page.click('#jam-countin-btn')
+    assert page.locator('#jam-countin-btn').evaluate("el => el.classList.contains('is-selected')")
     page.click('#jam-play-btn')
-    time.sleep(0.5)
+    time.sleep(0.55)
     page.click('#jam-play-btn')
     assert_layout_and_fonts(page, f'{label}:jam')
+    if capture_shots:
+        time.sleep(0.12)
+        page.screenshot(path=str(SCRATCH_DIR / 'desktop_dark_jam.png'))
+    page.click('#jam-countin-btn')
 
     # 6. Fretboard Tab
     page.click('#tab-btn-fretboard')
@@ -550,6 +596,8 @@ def main():
                     assert_layout_and_fonts(page_m, 'mobile_theory_guides')
                 else:
                     assert_layout_and_fonts(page_m, f'mobile_{tab_id}')
+                    if tab_id in ('learn', 'jam'):
+                        page_m.screenshot(path=str(SCRATCH_DIR / f'mobile_dark_{tab_id}.png'))
 
             assert_clean_errors(errs_m, 'mobile')
             ctx_mob.close()

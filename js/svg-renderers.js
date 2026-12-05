@@ -497,6 +497,7 @@
   function renderStrumRailSVG(pattern, activeSlotIdx, interactive) {
     const slots = (pattern && pattern.slots) || ['D', '-', 'D', 'U', '-', 'U', 'D', 'U'];
     const count = slots.length;
+    const isSixEight = Boolean(pattern && (pattern.timeSig === '6/8' || (count === 6 && (slots.includes('1') || slots.includes('2') || slots.includes('3')))));
     const width = 480;
     const height = 96;
     const padX = 8;
@@ -508,18 +509,22 @@
       U: '↑',
       x: '×',
       B: 'B',
+      P: '♫',
+      '3': '③',
+      '2': '②',
+      '1': '①',
       '-': '·'
     };
 
     const parts = [];
-    parts.push(`<svg class="fc-strum-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Strumming pattern">`);
+    parts.push(`<svg class="fc-strum-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Strumming and fingerpicking pattern">`);
 
     for (let i = 0; i < count; i += 1) {
       const sym = slots[i];
       const x = padX + i * (slotW + gap);
       const isActive = activeSlotIdx === i;
-      const isDownBeat = i % 2 === 0;
-      const beatLabel = isDownBeat ? String(Math.floor(i / 2) + 1) : '&';
+      const isDownBeat = isSixEight ? (i === 0 || i === 3) : i % 2 === 0;
+      const beatLabel = isSixEight ? String(i + 1) : isDownBeat ? String(Math.floor(i / 2) + 1) : '&';
 
       const bgFill = isActive
         ? 'var(--primary)'
@@ -531,6 +536,8 @@
         ? 'var(--primary-foreground)'
         : sym === '-'
         ? 'var(--muted-foreground)'
+        : sym === 'B' || sym === 'P' || sym === '3' || sym === '2' || sym === '1'
+        ? 'var(--primary)'
         : 'var(--foreground)';
 
       parts.push(
@@ -545,7 +552,7 @@
 
       if (interactive) {
         parts.push(
-          `<rect x="${x.toFixed(1)}" y="6" width="${slotW.toFixed(1)}" height="56" rx="8" fill="transparent" class="fc-svg-strum-hit" data-strum-slot="${i}" role="button" tabindex="0" aria-label="Toggle strum beat ${beatLabel}" />`
+          `<rect x="${x.toFixed(1)}" y="6" width="${slotW.toFixed(1)}" height="56" rx="8" fill="transparent" class="fc-svg-strum-hit" data-strum-slot="${i}" role="button" tabindex="0" aria-label="Toggle beat ${beatLabel}" />`
         );
       }
     }
@@ -744,9 +751,9 @@
   }
 
   /**
-   * Renders an audio waveform + synchronized chord timeline with playhead & click-to-seek.
+   * Renders an audio waveform + synchronized chord timeline with playhead, A-B loop region & click-to-seek.
    */
-  function renderWaveformTimelineSVG(peaks, segments, durationSec, currentTimeSec) {
+  function renderWaveformTimelineSVG(peaks, segments, durationSec, currentTimeSec, loopRange) {
     const pkList = peaks && peaks.length ? peaks : new Array(100).fill(0.12);
     const segs = Array.isArray(segments) ? segments : [];
     const dur = Math.max(0.1, Number(durationSec) || 1);
@@ -764,6 +771,17 @@
     const parts = [];
     parts.push(`<svg class="fc-waveform-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Audio waveform and chord timeline">`);
     parts.push(`<rect x="${padX}" y="6" width="${plotW}" height="88" rx="6" fill="var(--content)" stroke="var(--border)" stroke-width="1" />`);
+
+    // Optional A-B loop highlight behind waveform
+    const loopA = loopRange && loopRange.a !== null && loopRange.a !== undefined ? Math.max(0, Math.min(dur, Number(loopRange.a))) : null;
+    const loopB = loopRange && loopRange.b !== null && loopRange.b !== undefined ? Math.max(0, Math.min(dur, Number(loopRange.b))) : null;
+    if (loopA !== null && loopB !== null && loopB > loopA) {
+      const xA = padX + (loopA / dur) * plotW;
+      const xB = padX + (loopB / dur) * plotW;
+      parts.push(
+        `<rect x="${xA.toFixed(1)}" y="6" width="${Math.max(2, xB - xA).toFixed(1)}" height="88" fill="var(--primary)" fill-opacity="0.14" />`
+      );
+    }
 
     // Waveform amplitude bars
     const barStep = plotW / pkList.length;
@@ -812,6 +830,18 @@
         );
       }
     });
+
+    // A / B loop markers
+    if (loopA !== null) {
+      const xA = padX + (loopA / dur) * plotW;
+      parts.push(`<line x1="${xA.toFixed(1)}" y1="6" x2="${xA.toFixed(1)}" y2="94" stroke="var(--success)" stroke-width="2" stroke-dasharray="4 3" />`);
+      parts.push(`<text x="${Math.min(width - 20, xA + 4).toFixed(1)}" y="20" font-size="12" font-weight="800" fill="var(--success)">A</text>`);
+    }
+    if (loopB !== null) {
+      const xB = padX + (loopB / dur) * plotW;
+      parts.push(`<line x1="${xB.toFixed(1)}" y1="6" x2="${xB.toFixed(1)}" y2="94" stroke="var(--chart-2)" stroke-width="2" stroke-dasharray="4 3" />`);
+      parts.push(`<text x="${Math.max(padX + 12, xB - 12).toFixed(1)}" y="20" font-size="12" font-weight="800" fill="var(--chart-2)">B</text>`);
+    }
 
     // Playhead cursor line
     parts.push(

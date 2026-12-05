@@ -1024,9 +1024,10 @@
     const r = String(rhythmStr || '').toLowerCase();
     if (!r) return null;
     if (/waltz|valse|3\/4|ba\s*bốn/.test(r)) return 'waltz_3_4';
-    if (/ballad|slow|chậm/.test(r)) return 'acoustic_ballad';
+    if (/slow\s*rock|6\/8/.test(r)) return 'slow_rock_6_8';
+    if (/bolero|rumba|rhumba|habanera/.test(r)) return 'bolero_classic';
+    if (/rải|finger|arpeggio|ballad|slow|chậm/.test(r)) return 'fingerpick_ballad';
     if (/blues|shuffle/.test(r)) return 'blues_shuffle';
-    if (/bolero|rumba|rhumba|habanera|rải/.test(r)) return 'half_time';
     if (/rock|disco|fox|funk|muted/.test(r)) return 'muted_rock';
     if (/folk|country|march|boom/.test(r)) return 'folk_boom_chuck';
     if (/steady|8th|pop/.test(r)) return 'steady_8ths';
