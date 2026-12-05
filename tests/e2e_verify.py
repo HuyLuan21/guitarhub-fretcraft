@@ -1,5 +1,6 @@
 import functools
 import http.server
+import json
 import pathlib
 import socketserver
 import subprocess
@@ -28,6 +29,103 @@ def start_ephemeral_server(directory: pathlib.Path):
     t = threading.Thread(target=httpd.serve_forever, daemon=True)
     t.start()
     return httpd, port
+
+
+def start_mock_companion_server(wav_path: pathlib.Path):
+    wav_bytes = wav_path.read_bytes()
+
+    class MockCompanionHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            pass
+
+        def _send_cors(self):
+            self.send_header('Access-Control-Allow-Origin', '*')
+            self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+            self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+            self.send_header('Access-Control-Expose-Headers', 'X-Video-Title, X-Video-Id, X-Audio-Format')
+
+        def do_OPTIONS(self):
+            self.send_response(204)
+            self._send_cors()
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+
+        def do_GET(self):
+            if self.path.startswith('/api/health'):
+                body = json.dumps({'ok': True, 'service': 'fretcraft-companion', 'ytdlp': True, 'ffmpeg': True}).encode('utf-8')
+                self.send_response(200)
+                self._send_cors()
+                self.send_header('Content-Type', 'application/json; charset=utf-8')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+
+            if self.path.startswith('/api/hopamchuan/song'):
+                payload = {
+                    'ok': True,
+                    'title': 'Biển Nhớ (Demo)',
+                    'tone': 'Dm',
+                    'rhythm': 'Bolero',
+                    'sheet': 'Tone gốc: Dm | Điệu: Bolero\n[Dm]Ngày mai em [Gm]đi biển nhớ\n[C]Tên em gọi [F]về\n[Bb]Gọi hồn liễu [A7]rủ lê [Dm]thê',
+                    'url': 'https://hopamchuan.com/song/1234/demo',
+                }
+                body = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+                self.send_response(200)
+                self._send_cors()
+                self.send_header('Content-Type', 'application/json; charset=utf-8')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+
+            self.send_response(404)
+            self._send_cors()
+            self.end_headers()
+
+        def do_POST(self):
+            if self.path.startswith('/api/youtube/audio'):
+                length = int(self.headers.get('Content-Length') or '0')
+                if length:
+                    self.rfile.read(length)
+                self.send_response(200)
+                self._send_cors()
+                self.send_header('Content-Type', 'audio/wav')
+                self.send_header('Content-Length', str(len(wav_bytes)))
+                self.send_header('X-Video-Id', 'dQw4w9WgXcQ')
+                self.send_header('X-Video-Title', 'Mock%20YouTube%20Guitar%20Track')
+                self.end_headers()
+                self.wfile.write(wav_bytes)
+                return
+            self.send_response(404)
+            self._send_cors()
+            self.end_headers()
+
+    httpd = socketserver.ThreadingTCPServer(('127.0.0.1', 0), MockCompanionHandler)
+    httpd.daemon_threads = True
+    port = httpd.server_address[1]
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+    return httpd, port
+
+
+def install_external_routes(page):
+    def handle_noembed(route):
+        route.fulfill(
+            status=200,
+            content_type='application/json; charset=utf-8',
+            body=json.dumps({'title': 'Sơn Tùng M-TP - Demo Guitar [Official MV]', 'author_name': 'Demo Channel'}),
+        )
+
+    def handle_yt_embed(route):
+        route.fulfill(
+            status=200,
+            content_type='text/html; charset=utf-8',
+            body='<!doctype html><html><body style="margin:0;background:#111;color:#eee;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;">YouTube Player Stub</body></html>',
+        )
+
+    page.route('https://noembed.com/**', handle_noembed)
+    page.route('https://www.youtube-nocookie.com/**', handle_yt_embed)
 
 
 def generate_test_wav(wav_path: pathlib.Path):
@@ -119,7 +217,7 @@ def assert_clean_errors(errs, label):
     assert len(errs['console']) == 0, f'[{label}] Console errors: {errs["console"]}'
 
 
-def run_functional_suite(page, wav_path: pathlib.Path, label: str, capture_shots=False):
+def run_functional_suite(page, wav_path: pathlib.Path, label: str, companion_port: int, capture_shots=False):
     # 0. Verify Vietnamese default + Language Toggle to EN & back to VI
     page.wait_for_selector('#panel-learn')
     assert 'Lộ Trình' in page.inner_text('#tab-btn-learn')
@@ -184,7 +282,7 @@ def run_functional_suite(page, wav_path: pathlib.Path, label: str, capture_shots
     assert page.locator('#th-guides-grid article').count() == 4
     assert_layout_and_fonts(page, f'{label}:theory_guides')
 
-    # 3. Song Analyzer Tab (Demo + WAV Upload + Capo + Text + Mic)
+    # 3. Song Analyzer Tab (Demo + WAV Upload + Capo + YouTube + Mic + HopAmChuan)
     page.click('#tab-btn-analyzer')
     # 3a. Demo Track 2 (A Minor)
     page.click('#analyzer-demo-2')
@@ -223,11 +321,42 @@ def run_functional_suite(page, wav_path: pathlib.Path, label: str, capture_shots
     assert not page.locator('#panel-jam').evaluate("el => el.classList.contains('fc-hidden')")
     page.click('#tab-btn-analyzer')
 
-    # 3c. Live Mic View Layout
+    # 3c. YouTube URL Detector & Companion Extraction
+    page.click('#an-sub-youtube')
+    page.fill('#an-yt-url', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ')
+    page.click('#an-yt-load-btn')
+    page.wait_for_selector('#an-yt-workspace:not(.fc-hidden)')
+    page.wait_for_function(
+        "() => document.querySelector('#an-yt-title').textContent.includes('Demo Guitar')"
+    )
+    iframe_src = page.locator('#an-yt-embed-host iframe').get_attribute('src') or ''
+    assert 'youtube-nocookie.com/embed/dQw4w9WgXcQ' in iframe_src
+    assert_layout_and_fonts(page, f'{label}:analyzer_youtube')
+    if capture_shots:
+        time.sleep(0.15)
+        page.screenshot(path=str(SCRATCH_DIR / 'desktop_dark_analyzer_youtube.png'))
+
+    # Companion Server Ping + Auto-Extract Audio End-to-End
+    page.locator('#an-yt-server-details summary').click()
+    page.fill('#an-server-url', f'http://127.0.0.1:{companion_port}')
+    page.dispatch_event('#an-server-url', 'change')
+    page.click('#an-server-ping-btn')
+    page.wait_for_function(
+        "() => document.querySelector('#an-server-status').textContent.includes('OK')"
+    )
+    page.click('#an-yt-server-analyze-btn')
+    page.wait_for_function(
+        "() => document.querySelector('#analyzer-audio-status').textContent.includes('Mock YouTube Guitar Track')"
+    )
+    assert 'G' in page.inner_text('#an-key-main')
+    bpm_yt = int(''.join(ch for ch in page.inner_text('#an-bpm-val') if ch.isdigit()))
+    assert 92 <= bpm_yt <= 100, f"Expected ~96 BPM from YouTube companion audio, got {bpm_yt}"
+
+    # 3d. Live Mic View Layout
     page.click('#an-sub-mic')
     assert_layout_and_fonts(page, f'{label}:analyzer_mic')
 
-    # 3d. Chord Sheet & Lyrics Parser + Transpose
+    # 3e. HopAmChuan / Chord Sheet + Interactive Chords + Capo + AutoScroll + Songbook + Companion URL Import
     page.click('#an-sub-text')
     page.click('#an-text-preset-0')
     assert 'Am' in page.inner_text('#an-txt-key')
@@ -235,10 +364,39 @@ def run_functional_suite(page, wav_path: pathlib.Path, label: str, capture_shots
     page.click('#an-tr-up-btn')
     assert 'Bm' in page.inner_text('#an-txt-key')
     assert '[Bm]' in page.inner_text('#an-txt-preview')
+
+    # Preset 1: Bolero with metadata + clickable inline chord + Songbook save
+    page.click('#an-text-preset-1')
+    assert 'Bolero' in page.inner_text('#an-txt-meta-strip')
+    page.locator('#an-txt-preview .fc-inline-chord-btn').first.click()
+    assert page.inner_text('#an-txt-active-sym') != '—'
+
+    page.fill('#an-song-title-input', 'Bài Bolero Mẫu')
+    page.click('#an-song-save-btn')
+    assert 'Bài Bolero Mẫu' in page.inner_text('#an-songbook-list')
+
+    # AutoScroll toggle
+    page.click('#an-autoscroll-btn')
+    assert page.locator('#an-autoscroll-btn').evaluate("el => el.classList.contains('is-selected')")
+    page.click('#an-autoscroll-btn')
+    assert not page.locator('#an-autoscroll-btn').evaluate("el => el.classList.contains('is-selected')")
+
+    # Companion Server HopAmChuan URL import
+    page.fill('#an-hac-query', 'https://hopamchuan.com/song/1234/demo')
+    page.click('#an-hac-import-btn')
+    page.wait_for_function(
+        "() => document.querySelector('#an-hac-status').textContent.includes('Biển Nhớ')"
+    )
+    assert 'Dm' in page.inner_text('#an-txt-key')
+    assert '[Dm]' in page.inner_text('#an-txt-preview')
+
     assert_layout_and_fonts(page, f'{label}:analyzer_text')
     if capture_shots:
         time.sleep(0.12)
         page.screenshot(path=str(SCRATCH_DIR / 'desktop_dark_analyzer_text.png'))
+        page.locator('#an-txt-preview').scroll_into_view_if_needed()
+        time.sleep(0.12)
+        page.screenshot(path=str(SCRATCH_DIR / 'desktop_dark_analyzer_hac.png'))
         page.locator('#an-txt-diagrams-grid').scroll_into_view_if_needed()
         time.sleep(0.12)
         page.screenshot(path=str(SCRATCH_DIR / 'desktop_dark_analyzer_text_lower.png'))
@@ -317,6 +475,7 @@ def main():
     generate_test_wav(wav_path)
 
     httpd, port = start_ephemeral_server(WORKSPACE_DIR)
+    comp_httpd, comp_port = start_mock_companion_server(wav_path)
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True)
@@ -324,9 +483,10 @@ def main():
             # A. Desktop 1280x800 Dark + Light Theme
             ctx_desk = browser.new_context(viewport={'width': 1280, 'height': 800})
             page = ctx_desk.new_page()
+            install_external_routes(page)
             errs = attach_error_listeners(page)
             page.goto(f'http://127.0.0.1:{port}/index.html', wait_until='networkidle')
-            run_functional_suite(page, wav_path, 'desktop_dark', capture_shots=True)
+            run_functional_suite(page, wav_path, 'desktop_dark', comp_port, capture_shots=True)
 
             # Light theme checks
             page.click('#standalone-theme-btn')
@@ -345,6 +505,11 @@ def main():
             assert_layout_and_fonts(page, 'desktop_light_analyzer')
             page.screenshot(path=str(SCRATCH_DIR / 'desktop_light_analyzer_audio.png'))
 
+            page.click('#an-sub-youtube')
+            time.sleep(0.15)
+            assert_layout_and_fonts(page, 'desktop_light_youtube')
+            page.screenshot(path=str(SCRATCH_DIR / 'desktop_light_analyzer_youtube.png'))
+
             assert_clean_errors(errs, 'desktop')
             ctx_desk.close()
             print('Desktop Dark + Light E2E passed!')
@@ -352,6 +517,7 @@ def main():
             # B. Mobile 375x812 Dark Theme across all 8 tabs & analyzer/theory views
             ctx_mob = browser.new_context(viewport={'width': 375, 'height': 812})
             page_m = ctx_mob.new_page()
+            install_external_routes(page_m)
             errs_m = attach_error_listeners(page_m)
             page_m.goto(f'http://127.0.0.1:{port}/index.html', wait_until='networkidle')
 
@@ -362,6 +528,15 @@ def main():
                     page_m.wait_for_selector('#analyzer-audio-results:not(.fc-hidden)')
                     assert_layout_and_fonts(page_m, 'mobile_analyzer_audio')
                     page_m.screenshot(path=str(SCRATCH_DIR / 'mobile_dark_analyzer.png'))
+
+                    page_m.click('#an-sub-youtube')
+                    page_m.fill('#an-yt-url', 'https://youtu.be/dQw4w9WgXcQ')
+                    page_m.click('#an-yt-load-btn')
+                    page_m.wait_for_selector('#an-yt-workspace:not(.fc-hidden)')
+                    time.sleep(0.12)
+                    assert_layout_and_fonts(page_m, 'mobile_analyzer_youtube')
+                    page_m.screenshot(path=str(SCRATCH_DIR / 'mobile_dark_analyzer_youtube.png'))
+
                     page_m.click('#an-sub-text')
                     assert_layout_and_fonts(page_m, 'mobile_analyzer_text')
                 elif tab_id == 'theory':
@@ -381,8 +556,10 @@ def main():
             browser.close()
             print('Mobile 375x812 E2E across all 8 tabs passed!')
     finally:
+        comp_httpd.shutdown()
         httpd.shutdown()
 
 
 if __name__ == '__main__':
     main()
+

@@ -1636,14 +1636,14 @@
 
     let suffix = '';
     if (/^(m|min|-)$/i.test(restRaw)) suffix = 'm';
-    else if (/^(maj7|M7|Δ7?)$/i.test(restRaw)) suffix = 'maj7';
-    else if (/^(m7|min7|-7)$/i.test(restRaw)) suffix = 'm7';
-    else if (/^(7|dom7)$/i.test(restRaw)) suffix = '7';
+    else if (/^(maj7|maj9|M7|Δ7?)$/i.test(restRaw)) suffix = 'maj7';
+    else if (/^(m7|m9|min7|-7)$/i.test(restRaw)) suffix = 'm7';
+    else if (/^(7|7sus4|11|13|dom7)$/i.test(restRaw)) suffix = '7';
     else if (/^(dim|dim7|°|o|m7b5)$/i.test(restRaw)) suffix = 'dim';
     else if (/^(aug|\+)$/i.test(restRaw)) suffix = 'aug';
     else if (/^sus2$/i.test(restRaw)) suffix = 'sus2';
     else if (/^(sus4|sus)$/i.test(restRaw)) suffix = 'sus4';
-    else if (/^(add9|9)$/i.test(restRaw)) suffix = 'add9';
+    else if (/^(add9|add2|9|6)$/i.test(restRaw)) suffix = 'add9';
     else if (/^5$/.test(restRaw)) suffix = '5';
     else if (/^m/i.test(restRaw)) suffix = 'm';
 

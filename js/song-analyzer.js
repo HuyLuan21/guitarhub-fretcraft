@@ -899,9 +899,92 @@
     };
   }
 
-  // ==================== CHORD TEXT / LYRICS PARSER & TRANSPOSER ====================
-  const CHORD_TOKEN_RE =
-    /^([A-G])([#b]?)(maj7|M7|m7|min7|dim7|dim|aug|sus2|sus4|sus|add9|m6|6|9|7|5|m|min)?(\/[A-G][#b]?)?$/;
+  // ==================== YOUTUBE & HOPAMCHUAN URL HELPERS ====================
+  function parseYouTubeUrl(rawInput) {
+    const raw = String(rawInput || '').trim();
+    if (!raw) return { ok: false, error: 'empty' };
+
+    const ID_RE = /^[A-Za-z0-9_-]{11}$/;
+    let videoId = '';
+
+    if (ID_RE.test(raw)) {
+      videoId = raw;
+    } else {
+      const candidate = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+      try {
+        const u = new URL(candidate);
+        const host = u.hostname.toLowerCase().replace(/^www\./, '');
+        if (host === 'youtu.be') {
+          const seg = u.pathname.replace(/^\/+/, '').split('/')[0] || '';
+          if (ID_RE.test(seg)) videoId = seg;
+        } else if (
+          host === 'youtube.com' ||
+          host === 'm.youtube.com' ||
+          host === 'music.youtube.com' ||
+          host === 'youtube-nocookie.com'
+        ) {
+          const vParam = u.searchParams.get('v') || '';
+          if (ID_RE.test(vParam)) {
+            videoId = vParam;
+          } else {
+            const parts = u.pathname.replace(/^\/+/, '').split('/');
+            if (['embed', 'shorts', 'live', 'v'].includes(parts[0]) && ID_RE.test(parts[1] || '')) {
+              videoId = parts[1];
+            }
+          }
+        }
+      } catch (_) {
+        return { ok: false, error: 'invalid_url' };
+      }
+    }
+
+    if (!ID_RE.test(videoId)) {
+      return { ok: false, error: 'invalid_url' };
+    }
+
+    return {
+      ok: true,
+      videoId,
+      watchUrl: `https://www.youtube.com/watch?v=${videoId}`,
+      embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?enablejsapi=1&rel=0`,
+      thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+    };
+  }
+
+  function cleanSongTitleForSearch(title) {
+    return String(title || '')
+      .replace(/\[(?:official|lyrics?|mv|hd|4k|audio|video|karaoke|cover|live|visualizer|full)[^\]]*\]/gi, ' ')
+      .replace(/\((?:official|lyrics?|mv|hd|4k|audio|video|karaoke|cover|live|visualizer|full)[^)]*\)/gi, ' ')
+      .replace(/\s*\|\s*[^|]+$/g, ' ')
+      .replace(/\s*-\s*Topic\b/gi, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  }
+
+  function buildHopAmChuanSearchUrl(query) {
+    const cleaned = cleanSongTitleForSearch(query);
+    return `https://hopamchuan.com/search?q=${encodeURIComponent(cleaned)}`;
+  }
+
+  function parseHopAmChuanUrl(rawInput) {
+    const clean = String(rawInput || '').trim();
+    if (!clean) return { ok: false, error: 'empty' };
+    const match = /^https?:\/\/(?:www\.)?hopamchuan\.(?:com|app)\/[^\s]+$/i.test(clean);
+    return match ? { ok: true, url: clean } : { ok: false, error: 'invalid_hopamchuan_url' };
+  }
+
+  // ==================== CHORD TEXT / HOPAMCHUAN PARSER & TRANSPOSER ====================
+  const CHORD_QUALITIES_PATTERN =
+    'maj9|maj7|M7|m7b5|min7|m9|m7|m6|dim7|dim|aug|7sus4|sus2|sus4|sus|add9|add2|6|9|11|13|7|5|m|min';
+  const CHORD_TOKEN_RE = new RegExp(`^([A-G])([#b]?)(${CHORD_QUALITIES_PATTERN})?(\\/[A-G][#b]?)?$`);
+  const CHORD_INLINE_SCAN_RE = new RegExp(
+    `[A-G][#b]?(?:${CHORD_QUALITIES_PATTERN})?(?:\\/[A-G][#b]?)?`,
+    'g'
+  );
+  const SHEET_META_LINE_RE =
+    /^\s*(tone(?:\s+gốc)?|giọng|key|capo|điệu|rhythm|tempo|bpm|ca\s*sĩ|sáng\s*tác|composer|artist|author|nhạc\s*sĩ)\s*[:：]\s*(.*)$/i;
+  const SECTION_LINE_RE =
+    /^\s*(?:\[(?:intro|verse\s*\d*|pre[- ]?chorus|chorus|điệp\s*khúc|đk|bridge|outro|giang\s*tấu|solo|ending|rap|interlude)[^\]]*\]|(?:intro|verse\s*\d*|pre[- ]?chorus|chorus|điệp\s*khúc|đk|bridge|outro|giang\s*tấu|solo|ending|interlude)\s*[:：]?)\s*$/i;
 
   function parseChordSymbol(raw) {
     const clean = String(raw || '').trim().replace(/^[\[|(|]+|[\]|)|.,;:!?]+$/g, '');
@@ -916,18 +999,16 @@
 
     const qRaw = m[3] || '';
     let suffix = '';
-    if (qRaw === 'm' || qRaw === 'min') suffix = 'm';
-    else if (qRaw === 'm7' || qRaw === 'min7') suffix = 'm7';
-    else if (qRaw === 'maj7' || qRaw === 'M7') suffix = 'maj7';
-    else if (qRaw === 'dim' || qRaw === 'dim7') suffix = 'dim';
+    if (qRaw === 'm' || qRaw === 'min' || qRaw === 'm6') suffix = 'm';
+    else if (qRaw === 'm7' || qRaw === 'min7' || qRaw === 'm9') suffix = 'm7';
+    else if (qRaw === 'maj7' || qRaw === 'M7' || qRaw === 'maj9') suffix = 'maj7';
+    else if (qRaw === 'dim' || qRaw === 'dim7' || qRaw === 'm7b5') suffix = 'dim';
     else if (qRaw === 'aug') suffix = 'aug';
     else if (qRaw === 'sus2') suffix = 'sus2';
     else if (qRaw === 'sus4' || qRaw === 'sus') suffix = 'sus4';
-    else if (qRaw === 'add9') suffix = 'add9';
-    else if (qRaw === '7') suffix = '7';
+    else if (qRaw === 'add9' || qRaw === 'add2' || qRaw === '9' || qRaw === '6') suffix = 'add9';
+    else if (qRaw === '7' || qRaw === '7sus4' || qRaw === '11' || qRaw === '13') suffix = '7';
     else if (qRaw === '5') suffix = '5';
-    else if (qRaw === 'm6') suffix = 'm';
-    else if (qRaw === '6' || qRaw === '9') suffix = '';
 
     return {
       symbol: clean,
@@ -939,45 +1020,147 @@
     };
   }
 
+  function mapRhythmToPatternId(rhythmStr) {
+    const r = String(rhythmStr || '').toLowerCase();
+    if (!r) return null;
+    if (/waltz|valse|3\/4|ba\s*bốn/.test(r)) return 'waltz_3_4';
+    if (/ballad|slow|chậm/.test(r)) return 'acoustic_ballad';
+    if (/blues|shuffle/.test(r)) return 'blues_shuffle';
+    if (/bolero|rumba|rhumba|habanera|rải/.test(r)) return 'half_time';
+    if (/rock|disco|fox|funk|muted/.test(r)) return 'muted_rock';
+    if (/folk|country|march|boom/.test(r)) return 'folk_boom_chuck';
+    if (/steady|8th|pop/.test(r)) return 'steady_8ths';
+    return 'old_faithful';
+  }
+
+  function isPlainChordLine(line) {
+    if (SHEET_META_LINE_RE.test(line) || SECTION_LINE_RE.test(line)) return null;
+    const rawWords = line
+      .trim()
+      .split(/[\s|,;]+/)
+      .map((w) => w.trim())
+      .filter((w) => w && !/^[-–—/\\:()]+$/.test(w));
+
+    if (!rawWords.length) return null;
+    const parsedWords = rawWords.map((w) => parseChordSymbol(w));
+    const validCount = parsedWords.filter(Boolean).length;
+    const hasComplexChord = parsedWords.some((p) => p && (p.qualityRaw || p.rootToken.length > 1 || p.bass));
+    const isChordLine =
+      (validCount / rawWords.length >= 0.7 && (validCount >= 2 || hasComplexChord)) ||
+      (rawWords.length === 1 && validCount === 1 && (hasComplexChord || /^[CDEFG]$/.test(rawWords[0])));
+    return isChordLine ? parsedWords.filter(Boolean) : null;
+  }
+
+  function parseHopAmChuanSheet(rawText) {
+    const text = String(rawText || '');
+    const meta = {
+      declaredTone: '',
+      declaredCapo: null,
+      declaredRhythm: '',
+      suggestedPatternId: null
+    };
+    const parsedLines = [];
+
+    text.split(/\r?\n/).forEach((rawLine) => {
+      const trimmed = rawLine.trim();
+      if (!trimmed) {
+        parsedLines.push({ type: 'blank', raw: rawLine });
+        return;
+      }
+
+      const metaMatch = SHEET_META_LINE_RE.exec(rawLine);
+      if (metaMatch) {
+        rawLine.split(/[|•;]+/).forEach((part) => {
+          const pm = SHEET_META_LINE_RE.exec(part.trim());
+          if (!pm) return;
+          const keyLabel = pm[1].toLowerCase().replace(/\s+/g, ' ');
+          const val = pm[2].trim();
+          if (keyLabel.startsWith('tone') || keyLabel === 'giọng' || keyLabel === 'key') {
+            const parsedTone = parseChordSymbol(val.replace(/[\[\]]/g, '').split(/\s+/)[0]);
+            meta.declaredTone = parsedTone ? parsedTone.symbol : val;
+          } else if (keyLabel === 'capo') {
+            const capNum = parseInt(val.replace(/[^0-9]/g, ''), 10);
+            if (!Number.isNaN(capNum) && capNum >= 0 && capNum <= 11) meta.declaredCapo = capNum;
+          } else if (keyLabel === 'điệu' || keyLabel === 'rhythm') {
+            meta.declaredRhythm = val;
+            meta.suggestedPatternId = mapRhythmToPatternId(val);
+          }
+        });
+        parsedLines.push({ type: 'meta', label: metaMatch[1].trim(), value: metaMatch[2].trim(), raw: rawLine });
+        return;
+      }
+
+      if (SECTION_LINE_RE.test(trimmed)) {
+        const cleanSection = trimmed.replace(/^\[|\]$/g, '').replace(/[:：]$/, '').trim();
+        parsedLines.push({ type: 'section', title: cleanSection, raw: rawLine });
+        return;
+      }
+
+      if (/\[[^\]]+\]/.test(rawLine)) {
+        const segments = [];
+        let lastIdx = 0;
+        let hasInlineChord = false;
+        const re = /\[([^\]]+)\]/g;
+        let m;
+        while ((m = re.exec(rawLine)) !== null) {
+          const pChord = parseChordSymbol(m[1]);
+          if (!pChord) continue;
+          hasInlineChord = true;
+          const prefixText = rawLine.slice(lastIdx, m.index);
+          if (segments.length === 0 && prefixText) {
+            segments.push({ chord: null, text: prefixText });
+          } else if (segments.length > 0 && prefixText) {
+            segments[segments.length - 1].text += prefixText;
+          }
+          segments.push({ chord: pChord.symbol, parsed: pChord, text: '' });
+          lastIdx = re.lastIndex;
+        }
+        const tailText = rawLine.slice(lastIdx);
+        if (hasInlineChord) {
+          if (tailText && segments.length > 0) {
+            segments[segments.length - 1].text += tailText;
+          }
+          parsedLines.push({ type: 'inline_chords', raw: rawLine, segments });
+          return;
+        }
+      }
+
+      const chordWords = isPlainChordLine(rawLine);
+      if (chordWords) {
+        parsedLines.push({ type: 'chord_line', raw: rawLine, tokens: chordWords });
+        return;
+      }
+
+      parsedLines.push({ type: 'lyric', raw: rawLine });
+    });
+
+    return { meta, lines: parsedLines };
+  }
+
   function extractChordsFromText(text) {
     const input = String(text || '');
     const tokens = [];
-
-    // Check inline bracketed chords like [Am]Lời [F]hát
-    const bracketMatches = [...input.matchAll(/\[([^\]]+)\]/g)];
-    if (bracketMatches.length > 0) {
-      bracketMatches.forEach((bm) => {
-        const parsed = parseChordSymbol(bm[1]);
-        if (parsed) tokens.push(parsed);
-      });
-    }
-
-    // Also parse plain chord lines / chords-above-lyrics lines
     const lines = input.split(/\r?\n/);
+
     lines.forEach((line) => {
-      // Skip lines that are dominated by bracketed chords (already extracted)
-      if (/\[[^\]]+\]/.test(line)) return;
-      const rawWords = line
-        .trim()
-        .split(/[\s|,;]+/)
-        .map((w) => w.trim())
-        .filter((w) => w && !/^[-–—/\\:()]+$/.test(w));
+      if (SHEET_META_LINE_RE.test(line) || SECTION_LINE_RE.test(line)) return;
 
-      if (!rawWords.length) return;
-      const parsedWords = rawWords.map((w) => parseChordSymbol(w));
-      const validCount = parsedWords.filter(Boolean).length;
-
-      // Guard against prose like "A day in C": only treat as chord line when ratio is high
-      // and either >= 2 tokens or single token isn't an ambiguous bare 'A'/'I' word
-      const hasComplexChord = parsedWords.some((p) => p && (p.qualityRaw || p.rootToken.length > 1 || p.bass));
-      const isChordLine =
-        (validCount / rawWords.length >= 0.7 && (validCount >= 2 || hasComplexChord)) ||
-        (rawWords.length === 1 && validCount === 1 && (hasComplexChord || /^[CDEFG]$/.test(rawWords[0])));
-
-      if (isChordLine) {
-        parsedWords.forEach((p) => {
-          if (p) tokens.push(p);
+      const bracketMatches = [...line.matchAll(/\[([^\]]+)\]/g)];
+      if (bracketMatches.length > 0) {
+        let foundInBrackets = false;
+        bracketMatches.forEach((bm) => {
+          const parsed = parseChordSymbol(bm[1]);
+          if (parsed) {
+            tokens.push(parsed);
+            foundInBrackets = true;
+          }
         });
+        if (foundInBrackets) return;
+      }
+
+      const chordWords = isPlainChordLine(line);
+      if (chordWords) {
+        chordWords.forEach((p) => tokens.push(p));
       }
     });
 
@@ -1014,6 +1197,19 @@
 
     return lines
       .map((line) => {
+        if (SHEET_META_LINE_RE.test(line)) {
+          const mm = SHEET_META_LINE_RE.exec(line);
+          if (mm && /^(tone(?:\s+gốc)?|giọng|key)$/i.test(mm[1].trim())) {
+            return line.replace(mm[2], (fullVal) => {
+              const tok = fullVal.trim().split(/\s+/)[0];
+              const p = parseChordSymbol(tok);
+              return p ? fullVal.replace(tok, transposeSingleChord(tok, shift, preferFlats)) : fullVal;
+            });
+          }
+          return line;
+        }
+        if (SECTION_LINE_RE.test(line)) return line;
+
         if (/\[[^\]]+\]/.test(line)) {
           return line.replace(/\[([^\]]+)\]/g, (full, inner) => {
             const p = parseChordSymbol(inner);
@@ -1021,21 +1217,10 @@
             return `[${transposeSingleChord(inner, shift, preferFlats)}]`;
           });
         }
-        const rawWords = line
-          .trim()
-          .split(/[\s|,;]+/)
-          .filter((w) => w && !/^[-–—/\\:()]+$/.test(w));
-        if (!rawWords.length) return line;
-        const parsedWords = rawWords.map((w) => parseChordSymbol(w));
-        const validCount = parsedWords.filter(Boolean).length;
-        const hasComplexChord = parsedWords.some((p) => p && (p.qualityRaw || p.rootToken.length > 1 || p.bass));
-        const isChordLine =
-          (validCount / rawWords.length >= 0.7 && (validCount >= 2 || hasComplexChord)) ||
-          (rawWords.length === 1 && validCount === 1 && (hasComplexChord || /^[CDEFG]$/.test(rawWords[0])));
 
-        if (!isChordLine) return line;
+        if (!isPlainChordLine(line)) return line;
 
-        return line.replace(/[A-G][#b]?(?:maj7|M7|m7|min7|dim7|dim|aug|sus2|sus4|sus|add9|m6|6|9|7|5|m|min)?(?:\/[A-G][#b]?)?/g, (tok) => {
+        return line.replace(CHORD_INLINE_SCAN_RE, (tok) => {
           const p = parseChordSymbol(tok);
           return p ? transposeSingleChord(tok, shift, preferFlats) : tok;
         });
@@ -1101,6 +1286,7 @@
   }
 
   function analyzeChordText(text) {
+    const sheet = parseHopAmChuanSheet(text);
     const tokens = extractChordsFromText(text);
     if (tokens.length === 0) {
       return {
@@ -1112,7 +1298,8 @@
         keyCandidates: [],
         analyzedChords: [],
         capoSuggestions: [],
-        diatonicChords: []
+        diatonicChords: [],
+        sheet
       };
     }
 
@@ -1183,7 +1370,8 @@
       analyzedChords,
       capoSuggestions,
       diatonicChords: diatonicInfo ? diatonicInfo.chords : [],
-      harmonicV7: diatonicInfo ? diatonicInfo.harmonicV7 : null
+      harmonicV7: diatonicInfo ? diatonicInfo.harmonicV7 : null,
+      sheet
     };
   }
 
@@ -1293,7 +1481,7 @@
     return { samples: out, sampleRate: sr, durationSec: totalDur };
   }
 
-  // ==================== LIVE MICROPHONE CHORD & KEY LISTENER ====================
+  // ==================== LIVE MICROPHONE & TAB AUDIO CHORD/KEY LISTENER ====================
   class LiveSongListener {
     constructor(opts) {
       this.opts = opts || {};
@@ -1301,13 +1489,17 @@
       this.stream = null;
       this.source = null;
       this.analyser = null;
+      this.scriptNode = null;
+      this.silentGain = null;
       this.timeBuf = null;
       this.fftSize = 8192;
       this.reBuf = new Float32Array(this.fftSize);
       this.imBuf = new Float32Array(this.fftSize);
       this.magBuf = new Float32Array((this.fftSize >> 1) + 1);
       this.isRunning = false;
+      this.sourceKind = 'mic';
       this.timerId = null;
+      this.maxRecordedSec = 240;
       this.resetHistory();
     }
 
@@ -1320,6 +1512,69 @@
       this.currentKeyInfo = null;
       this.lastChroma = new Float32Array(12);
       this.lastBass = new Float32Array(12);
+      this.recordedChunks = [];
+      this.recordedSamples = 0;
+      this.recordedSec = 0;
+    }
+
+    async _attachStream(stream, sourceKind) {
+      try {
+        this.stream = stream;
+        this.sourceKind = sourceKind === 'tab' ? 'tab' : 'mic';
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioCtx();
+        if (this.ctx.state === 'suspended') {
+          await this.ctx.resume();
+        }
+        this.source = this.ctx.createMediaStreamSource(this.stream);
+        this.analyser = this.ctx.createAnalyser();
+        this.analyser.fftSize = this.fftSize;
+        this.timeBuf = new Float32Array(this.fftSize);
+        this.source.connect(this.analyser);
+
+        // Optional silent ScriptProcessor tap for downsampled 11025 Hz recording
+        try {
+          if (typeof this.ctx.createScriptProcessor === 'function') {
+            this.scriptNode = this.ctx.createScriptProcessor(4096, 1, 1);
+            this.silentGain = this.ctx.createGain();
+            this.silentGain.gain.value = 0;
+            this.scriptNode.onaudioprocess = (ev) => {
+              if (!this.isRunning || this.recordedSec >= this.maxRecordedSec) return;
+              const input = ev.inputBuffer.getChannelData(0);
+              const ds = downsampleToMono([input], this.ctx.sampleRate, 11025);
+              this.recordedChunks.push(ds);
+              this.recordedSamples += ds.length;
+              this.recordedSec = this.recordedSamples / 11025;
+            };
+            this.source.connect(this.scriptNode);
+            this.scriptNode.connect(this.silentGain);
+            this.silentGain.connect(this.ctx.destination);
+          }
+        } catch (_) {
+          this.scriptNode = null;
+          this.silentGain = null;
+        }
+
+        this.stream.getTracks().forEach((tr) => {
+          tr.onended = () => {
+            if (this.isRunning) this.stop();
+          };
+        });
+
+        this.isRunning = true;
+        this._emitStatus(
+          'listening',
+          this.sourceKind === 'tab'
+            ? 'Capturing tab audio — play the YouTube video to detect chords & key.'
+            : 'Listening — play chords or music near your microphone.'
+        );
+        this.timerId = setInterval(() => this._step(), 180);
+        return true;
+      } catch (_) {
+        this.stop();
+        this._emitStatus('unavailable', 'Audio input unavailable or permission denied.');
+        return false;
+      }
     }
 
     async start() {
@@ -1334,28 +1589,14 @@
       }
 
       try {
-        this.stream = await navigator.mediaDevices.getUserMedia({
+        const stream = await navigator.mediaDevices.getUserMedia({
           audio: {
             echoCancellation: false,
             noiseSuppression: false,
             autoGainControl: false
           }
         });
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        this.ctx = new AudioCtx();
-        if (this.ctx.state === 'suspended') {
-          await this.ctx.resume();
-        }
-        this.source = this.ctx.createMediaStreamSource(this.stream);
-        this.analyser = this.ctx.createAnalyser();
-        this.analyser.fftSize = this.fftSize;
-        this.timeBuf = new Float32Array(this.fftSize);
-        this.source.connect(this.analyser);
-
-        this.isRunning = true;
-        this._emitStatus('listening', 'Listening — play chords or music near your microphone.');
-        this.timerId = setInterval(() => this._step(), 180);
-        return true;
+        return await this._attachStream(stream, 'mic');
       } catch (_) {
         this.stop();
         this._emitStatus('unavailable', 'Microphone access denied or unavailable.');
@@ -1363,11 +1604,79 @@
       }
     }
 
+    async startTabAudio() {
+      if (this.isRunning) return true;
+      if (
+        typeof navigator === 'undefined' ||
+        !navigator.mediaDevices ||
+        typeof navigator.mediaDevices.getDisplayMedia !== 'function'
+      ) {
+        this._emitStatus('unavailable', 'Tab audio capture is not supported in this browser.');
+        return false;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          },
+          preferCurrentTab: true,
+          systemAudio: 'include'
+        });
+
+        if (!stream.getAudioTracks || stream.getAudioTracks().length === 0) {
+          stream.getTracks().forEach((tr) => {
+            try {
+              tr.stop();
+            } catch (_) {}
+          });
+          this._emitStatus('no_audio_track', 'No audio track was shared. Please check "Also share tab audio".');
+          return false;
+        }
+        return await this._attachStream(stream, 'tab');
+      } catch (_) {
+        this.stop();
+        this._emitStatus('unavailable', 'Tab audio sharing was canceled or denied.');
+        return false;
+      }
+    }
+
+    getRecordedAudio() {
+      const merged = new Float32Array(this.recordedSamples);
+      let offset = 0;
+      for (let i = 0; i < this.recordedChunks.length; i += 1) {
+        const chunk = this.recordedChunks[i];
+        merged.set(chunk, offset);
+        offset += chunk.length;
+      }
+      return {
+        samples: merged,
+        sampleRate: 11025,
+        durationSec: Number((this.recordedSamples / 11025).toFixed(2))
+      };
+    }
+
     stop() {
       this.isRunning = false;
       if (this.timerId !== null) {
         clearInterval(this.timerId);
         this.timerId = null;
+      }
+      if (this.scriptNode) {
+        try {
+          this.scriptNode.onaudioprocess = null;
+          this.scriptNode.disconnect();
+        } catch (_) {}
+        this.scriptNode = null;
+      }
+      if (this.silentGain) {
+        try {
+          this.silentGain.disconnect();
+        } catch (_) {}
+        this.silentGain = null;
       }
       if (this.source) {
         try {
@@ -1378,6 +1687,7 @@
       if (this.stream) {
         this.stream.getTracks().forEach((tr) => {
           try {
+            tr.onended = null;
             tr.stop();
           } catch (_) {}
         });
@@ -1390,13 +1700,26 @@
         this.ctx = null;
       }
       this.analyser = null;
-      this._emitStatus('idle', 'Microphone stopped.');
+      this._emitStatus('idle', 'Audio listener stopped.');
     }
 
     _emitStatus(state, message) {
       if (typeof this.opts.onStatus === 'function') {
         this.opts.onStatus(state, message);
       }
+    }
+
+    _computeCapoSuggestions() {
+      if (!this.currentKeyInfo || !this.currentKeyInfo.key || !this.chordHistory.length) return [];
+      const unique = [];
+      const seen = new Set();
+      this.chordHistory.forEach((h) => {
+        if (!seen.has(h.symbol)) {
+          seen.add(h.symbol);
+          unique.push(h.symbol);
+        }
+      });
+      return suggestCapoPositions(unique, this.currentKeyInfo.key.rootPc, this.currentKeyInfo.key.mode);
     }
 
     _step() {
@@ -1411,11 +1734,14 @@
         if (typeof this.opts.onUpdate === 'function') {
           this.opts.onUpdate({
             silent: true,
+            sourceKind: this.sourceKind,
+            recordedSec: this.recordedSec,
             chroma: Array.from(this.lastChroma),
             bassChroma: Array.from(this.lastBass),
             currentChord: this.currentChord,
             keyInfo: this.currentKeyInfo,
-            chordHistory: this.chordHistory.slice()
+            chordHistory: this.chordHistory.slice(),
+            capoSuggestions: this._computeCapoSuggestions()
           });
         }
         return;
@@ -1480,11 +1806,14 @@
       if (typeof this.opts.onUpdate === 'function') {
         this.opts.onUpdate({
           silent: false,
+          sourceKind: this.sourceKind,
+          recordedSec: this.recordedSec,
           chroma: Array.from(fullChroma),
           bassChroma: Array.from(bassChroma),
           currentChord: this.currentChord,
           keyInfo: this.currentKeyInfo,
-          chordHistory: this.chordHistory.slice()
+          chordHistory: this.chordHistory.slice(),
+          capoSuggestions: this._computeCapoSuggestions()
         });
       }
     }
@@ -1500,6 +1829,11 @@
     detectKeyFromChromaAndChords,
     estimateTempo,
     computeWaveformPeaks,
+    parseYouTubeUrl,
+    cleanSongTitleForSearch,
+    buildHopAmChuanSearchUrl,
+    parseHopAmChuanUrl,
+    parseHopAmChuanSheet,
     parseChordSymbol,
     extractChordsFromText,
     analyzeChordText,

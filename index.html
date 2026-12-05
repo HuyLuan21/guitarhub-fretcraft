@@ -110,8 +110,9 @@
       <section id="panel-analyzer" role="tabpanel" aria-labelledby="tab-btn-analyzer" class="fc-hidden">
         <div class="fc-flex-row" style="margin-bottom:14px;">
           <button id="an-sub-audio" type="button" class="fc-btn is-selected" data-i18n="anSubAudio">Dò Từ File Nhạc / Bài Mẫu</button>
+          <button id="an-sub-youtube" type="button" class="fc-btn" data-i18n="anSubYoutube">Dò Từ Link YouTube</button>
           <button id="an-sub-mic" type="button" class="fc-btn" data-i18n="anSubMic">Nghe Trực Tiếp Qua Micro</button>
-          <button id="an-sub-text" type="button" class="fc-btn" data-i18n="anSubText">Dò Từ Hợp Âm / Lời Bài Hát</button>
+          <button id="an-sub-text" type="button" class="fc-btn" data-i18n="anSubText">Hợp Âm Chuẩn / Lời Bài Hát</button>
         </div>
 
         <!-- Sub-view 1: Audio File & Demo Tracks -->
@@ -224,7 +225,108 @@
           </div>
         </div>
 
-        <!-- Sub-view 2: Live Microphone Listener -->
+        <!-- Sub-view 2: YouTube URL Key & Chord Detector -->
+        <div id="analyzer-youtube-view" class="fc-hidden" style="display:flex; flex-direction:column; gap:16px;">
+          <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+            <div>
+              <h2 class="fc-section-title" style="margin:0;" data-i18n="anYtTitle">Dò Tone &amp; Hợp Âm Từ Link YouTube</h2>
+              <p class="fc-muted" style="margin:4px 0 0;" data-i18n="anYtDesc">Dán link YouTube hoặc YouTube Music để nhúng video ngay trên trang, thu âm trực tiếp từ tab trình duyệt hoặc tách nhạc qua Companion Server.</p>
+            </div>
+
+            <div class="fc-flex-row">
+              <input id="an-yt-url" type="url" class="fc-input" style="flex:1; min-width:220px;" data-i18n-placeholder="anYtPlaceholder" placeholder="https://www.youtube.com/watch?v=... hoặc https://youtu.be/..." aria-label="YouTube URL" />
+              <button id="an-yt-load-btn" type="button" class="fc-btn fc-btn-primary" data-i18n="anYtLoadBtn">Tải Video YouTube</button>
+              <button id="an-yt-paste-btn" type="button" class="fc-btn" data-i18n="anYtPasteBtn">Dán Link</button>
+            </div>
+
+            <div id="an-yt-status" class="fc-surface-inset fc-muted" data-i18n="anYtStatusIdle">Dán link YouTube để bắt đầu nhúng video và dò tone / hợp âm.</div>
+
+            <details id="an-yt-server-details" class="fc-surface-inset fc-details-card">
+              <summary data-i18n="anYtServerSummary">Tùy Chọn Nâng Cao: Tự Động Tải Audio YouTube / HopAmChuan Qua Companion Server Local</summary>
+              <p class="fc-muted" style="margin:0 0 10px;" data-i18n="anYtServerHint">Chạy python3 tools/companion_server.py trên máy để tự động tải audio YouTube (yt-dlp) và đọc link HopAmChuan.</p>
+              <div class="fc-flex-row">
+                <label class="fc-flex-row" style="font-size:13px;">
+                  <span class="fc-label" style="margin:0;" data-i18n="anYtServerUrlLabel">URL Server</span>
+                  <input id="an-server-url" type="url" class="fc-input" style="width:220px;" value="http://127.0.0.1:8787" aria-label="Companion Server URL" />
+                </label>
+                <button id="an-server-ping-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anYtServerPing">Kiểm Tra Server</button>
+                <button id="an-yt-server-analyze-btn" type="button" class="fc-btn fc-btn-sm fc-btn-primary" data-i18n="anYtServerAnalyze">Tách Audio YouTube Tự Động</button>
+                <span id="an-server-status" class="fc-badge">Local: chưa kết nối</span>
+              </div>
+            </details>
+          </div>
+
+          <div id="an-yt-workspace" class="fc-hidden fc-grid-yt">
+            <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+              <div>
+                <strong id="an-yt-title" style="font-size:16px; display:block;">YouTube Video</strong>
+                <span id="an-yt-author" class="fc-muted"></span>
+              </div>
+
+              <div id="an-yt-embed-host" class="fc-yt-frame-wrap"></div>
+
+              <div class="fc-flex-row">
+                <button id="an-yt-capture-btn" type="button" class="fc-btn fc-btn-primary" data-i18n="anYtCaptureStart">Bắt Âm Thanh Tab YouTube (Chrome)</button>
+                <button id="an-yt-finalize-btn" type="button" class="fc-btn fc-btn-success fc-hidden">Phân Tích Đầy Đủ (0s)</button>
+                <button id="an-yt-mic-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anYtMicBtn">Nghe Qua Loa / Micro</button>
+                <button id="an-yt-reset-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anYtResetBtn">Xóa Dữ Liệu Dò</button>
+                <span id="an-yt-rec-badge" class="fc-badge fc-mono fc-hidden">0s</span>
+              </div>
+
+              <div class="fc-flex-row">
+                <button id="an-yt-hac-search-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anYtHacSearchBtn">Tìm Trên HopAmChuan</button>
+                <button id="an-yt-go-hac-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anYtGoHacBtn">Dán Lời Vào Hợp Âm Chuẩn</button>
+              </div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:12px;">
+              <div class="fc-grid-3">
+                <div class="fc-card">
+                  <span class="fc-label" data-i18n="anKeyMain">Tone Chính Phát Hiện</span>
+                  <strong id="an-yt-key-val" style="font-size:18px; color:var(--primary);">—</strong>
+                </div>
+                <div class="fc-card">
+                  <span class="fc-label" data-i18n="anKeyRel">Giọng Song Song</span>
+                  <strong id="an-yt-rel-val" style="font-size:16px;">—</strong>
+                </div>
+                <div class="fc-card">
+                  <span class="fc-label" data-i18n="anCapoBest">Gợi Ý Kẹp Capo Dễ Đánh</span>
+                  <strong id="an-yt-capo-val" style="font-size:15px; color:var(--success);">—</strong>
+                </div>
+              </div>
+
+              <div class="fc-card" style="display:flex; flex-direction:column; gap:8px;">
+                <div class="fc-flex-between">
+                  <span class="fc-label" style="margin:0;" data-i18n="anCandidatesTitle">Xác Suất Các Tone Ứng Viên</span>
+                  <div class="fc-flex-row">
+                    <button id="an-yt-send-jam-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anSendJam">Chuyển Sang Đệm Hát</button>
+                    <button id="an-yt-send-fb-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anSendFretboard">Mở Âm Giai Trên Cần Đàn</button>
+                  </div>
+                </div>
+                <div id="an-yt-candidates" class="fc-flex-row"></div>
+              </div>
+
+              <div class="fc-grid-2">
+                <div class="fc-card" style="text-align:center;">
+                  <span class="fc-label" data-i18n="anCurrentChord">Hợp Âm Hiện Tại</span>
+                  <div id="an-yt-curr-sym" style="font-size:28px; font-weight:800; color:var(--primary);">—</div>
+                  <div id="an-yt-curr-diag"></div>
+                </div>
+                <div class="fc-card" style="display:flex; flex-direction:column; gap:8px;">
+                  <span class="fc-label" data-i18n="anLiveChromaTitle">Phổ 12 Nốt Nhạc Trực Quan (Chromagram)</span>
+                  <div id="an-yt-chroma-host"></div>
+                </div>
+              </div>
+
+              <div class="fc-card">
+                <span class="fc-label" data-i18n="anMicHistory">Lịch Sử Hợp Âm Đã Bắt Được</span>
+                <div id="an-yt-history" class="fc-flex-row"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sub-view 3: Live Microphone Listener -->
         <div id="analyzer-mic-view" class="fc-hidden" style="display:flex; flex-direction:column; gap:16px;">
           <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
             <div class="fc-flex-between">
@@ -264,12 +366,37 @@
           </div>
         </div>
 
-        <!-- Sub-view 3: Chord Sheet & Lyrics Parser -->
+        <!-- Sub-view 4: HopAmChuan / Chord Sheet & Lyrics Parser -->
         <div id="analyzer-text-view" class="fc-hidden" style="display:flex; flex-direction:column; gap:16px;">
           <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
             <div>
-              <h2 class="fc-section-title" style="margin:0;" data-i18n="anTextTitle">Dán Hợp Âm Hoặc Lời Bài Hát Có Hợp Âm ([C]...)</h2>
-              <p class="fc-muted" style="margin:4px 0 0;" data-i18n="anTextDesc">Hỗ trợ cả danh sách hợp âm thuần lẫn định dạng [C]Lời bài [G]hát.</p>
+              <h2 class="fc-section-title" style="margin:0;" data-i18n="anHacBarTitle">Kho Hợp Âm Chuẩn &amp; Lưu Bài Hát</h2>
+            </div>
+
+            <div class="fc-flex-row">
+              <input id="an-hac-query" type="text" class="fc-input" style="flex:1; min-width:210px;" data-i18n-placeholder="anHacQueryPh" placeholder="Nhập tên bài hát hoặc dán link hopamchuan.com/song/..." aria-label="HopAmChuan query or URL" />
+              <button id="an-hac-search-btn" type="button" class="fc-btn fc-btn-primary" data-i18n="anHacSearchBtn">Mở Tìm HopAmChuan</button>
+              <button id="an-hac-import-btn" type="button" class="fc-btn" data-i18n="anHacImportBtn">Tải Từ Link (Server)</button>
+              <button id="an-text-paste-btn" type="button" class="fc-btn" data-i18n="anHacPasteBtn">Dán Hợp Âm Từ Clipboard</button>
+            </div>
+
+            <div id="an-hac-status" class="fc-surface-inset fc-muted" data-i18n="anHacStatusDefault">Vì HopAmChuan bảo vệ chống bot/CORS, hãy bấm "Mở Tìm HopAmChuan" để chép lời + [Hợp âm] rồi nhấn "Dán Hợp Âm Từ Clipboard", hoặc dùng Companion Server.</div>
+
+            <div class="fc-flex-row">
+              <input id="an-song-title-input" type="text" class="fc-input" style="flex:1; min-width:180px;" data-i18n-placeholder="anSongTitlePh" placeholder="Đặt tên bài hát để lưu..." aria-label="Song title" />
+              <button id="an-song-save-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anSongSaveBtn">Lưu Vào Sổ Tay</button>
+            </div>
+
+            <div id="an-songbook-wrap" class="fc-hidden" style="display:flex; flex-direction:column; gap:6px;">
+              <span class="fc-label" data-i18n="anSongbookTitle">Bài Hát Đã Lưu</span>
+              <div id="an-songbook-list" class="fc-flex-row"></div>
+            </div>
+          </div>
+
+          <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+            <div>
+              <h2 class="fc-section-title" style="margin:0;" data-i18n="anTextTitle">Dán Hợp Âm Hoặc Lời Bài Hát Chuẩn ([C]...)</h2>
+              <p class="fc-muted" style="margin:4px 0 0;" data-i18n="anTextDesc">Hỗ trợ dòng hợp âm thuần (C G Am F), định dạng Hợp Âm Chuẩn [C]Lời [G]hát, dòng tiêu đề (Tone / Capo / Điệu) và hợp âm đặt trên lời.</p>
             </div>
 
             <div id="an-text-presets" class="fc-flex-row"></div>
@@ -306,6 +433,11 @@
               </div>
             </div>
 
+            <div id="an-txt-meta-wrap" class="fc-card fc-hidden" style="display:flex; flex-direction:column; gap:8px;">
+              <span class="fc-label" style="margin:0;" data-i18n="anMetaDetected">Thông Tin Từ Sheet</span>
+              <div id="an-txt-meta-strip" class="fc-flex-row"></div>
+            </div>
+
             <div class="fc-card" style="display:flex; flex-direction:column; gap:10px;">
               <div class="fc-flex-between">
                 <h3 class="fc-section-title" style="margin:0;" data-i18n="anRomanTitle">Phân Tích Bậc La Mã &amp; Chức Năng Hòa Âm</h3>
@@ -317,15 +449,33 @@
               <div id="an-txt-roman-list" class="fc-flex-row"></div>
             </div>
 
-            <div class="fc-grid-2">
+            <div class="fc-grid-analyzer-live">
               <div class="fc-card" style="display:flex; flex-direction:column; gap:10px;">
-                <h3 class="fc-section-title" style="margin:0;" data-i18n="anCapoTableTitle">Bảng Chọn Capo Đánh Thế Tay Mở Dễ Nhất</h3>
-                <div id="an-txt-capo-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+                <div class="fc-flex-between">
+                  <h3 class="fc-section-title" style="margin:0;" data-i18n="anPreviewTitle">Bản Đệm Tương Tác (nhấp [Hợp Âm] để xem thế tay)</h3>
+                  <div class="fc-flex-row">
+                    <button id="an-autoscroll-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="anAutoScrollStart">Tự Cuộn Lời</button>
+                    <select id="an-autoscroll-speed" class="fc-select" style="min-height:32px; font-size:12px;" aria-label="Auto scroll speed">
+                      <option value="1">1x</option>
+                      <option value="2">2x</option>
+                      <option value="3">3x</option>
+                    </select>
+                  </div>
+                </div>
+                <div id="an-txt-preview" class="fc-surface-inset fc-hac-sheet"></div>
               </div>
 
-              <div class="fc-card" style="display:flex; flex-direction:column; gap:10px;">
-                <h3 class="fc-section-title" style="margin:0;" data-i18n="anPreviewTitle">Bản Xem Trước Sau Khi Dịch Tone</h3>
-                <pre id="an-txt-preview" class="fc-surface-inset fc-mono fc-lyrics-preview"></pre>
+              <div style="display:flex; flex-direction:column; gap:12px;">
+                <div id="an-txt-active-chord-box" class="fc-card" style="text-align:center;">
+                  <span class="fc-label" data-i18n="anSelectedChord">Thế Tay Đang Chọn</span>
+                  <div id="an-txt-active-sym" style="font-size:24px; font-weight:800; color:var(--primary);">—</div>
+                  <div id="an-txt-active-diag"></div>
+                </div>
+
+                <div class="fc-card" style="display:flex; flex-direction:column; gap:10px;">
+                  <h3 class="fc-section-title" style="margin:0;" data-i18n="anCapoTableTitle">Bảng Chọn Capo Đánh Thế Tay Mở Dễ Nhất (nhấp để áp dụng)</h3>
+                  <div id="an-txt-capo-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+                </div>
               </div>
             </div>
 

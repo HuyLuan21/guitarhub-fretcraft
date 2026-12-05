@@ -78,7 +78,7 @@
     streakDays,
 
     // Song Analyzer (Dò Tone & Hợp Âm)
-    analyzerSubMode: 'audio', // 'audio' | 'mic' | 'text'
+    analyzerSubMode: 'audio', // 'audio' | 'youtube' | 'mic' | 'text'
     analyzerAudioRes: null,
     analyzerAudioBuffer: null,
     analyzerFileName: '',
@@ -90,9 +90,29 @@
     analyzerRafId: null,
     analyzerCapo: 0,
     analyzerActiveDemoId: '',
+    ytUrlInput: '',
+    ytVideoId: '',
+    ytEmbedUrl: '',
+    ytTitle: '',
+    ytAuthor: '',
+    ytStatusText: '',
+    ytCaptureActive: false,
+    ytCaptureSource: '',
+    ytLiveData: null,
+    companionServerUrl: saved.companionServerUrl || 'http://127.0.0.1:8787',
+    companionServerStatus: '',
     analyzerMicActive: false,
     analyzerMicStatus: 'Microphone idle.',
     analyzerMicData: null,
+    hacQuery: '',
+    hacStatus: '',
+    songTitleInput: '',
+    savedSongs: Array.isArray(saved.savedSongs) ? saved.savedSongs : [],
+    activeSavedSongId: '',
+    autoScrollActive: false,
+    autoScrollSpeed: 1,
+    autoScrollTimerId: null,
+    txtSelectedChord: '',
     analyzerTextInput: '[Am]Ngày hôm qua [F]em bước đi\n[C]Để lại đây [G]những nỗi sầu\n[Dm]Giờ còn đâu [E7]giấc mơ [Am]đầu',
     analyzerTextTranspose: 0,
     analyzerTextRes: null,
@@ -222,6 +242,8 @@
           bestSwitches: state.bestSwitches,
           quizBestStreak: state.quizBestStreak,
           quizStringStats: state.quizStringStats,
+          savedSongs: state.savedSongs.slice(0, 30),
+          companionServerUrl: state.companionServerUrl,
           practiceDate: todayISO(),
           practiceSecondsToday: state.practiceSecondsToday,
           streakDays: state.streakDays
@@ -324,8 +346,16 @@
     if (state.tunerRepeatActive && tabId !== 'tuner') {
       stopTunerRepeat();
     }
-    if (state.analyzerMicActive && tabId !== 'analyzer' && typeof songListener !== 'undefined') {
-      songListener.stop();
+    if (tabId !== 'analyzer') {
+      if (state.analyzerMicActive && typeof songListener !== 'undefined' && songListener) {
+        songListener.stop();
+      }
+      if (state.ytCaptureActive && typeof ytListener !== 'undefined' && ytListener) {
+        ytListener.stop();
+      }
+      if (typeof stopAutoScroll === 'function') {
+        stopAutoScroll();
+      }
     }
 
     state.activeTab = tabId;
@@ -2411,6 +2441,7 @@
 
   // ==================== TAB 2: SONG KEY & CHORD ANALYZER ====================
   let songListener = null;
+  let ytListener = null;
   if (Analyzer && typeof Analyzer.LiveSongListener === 'function') {
     songListener = new Analyzer.LiveSongListener({
       onStatus(status, message) {
@@ -2423,6 +2454,401 @@
         renderAnalyzerMic();
       }
     });
+
+    ytListener = new Analyzer.LiveSongListener({
+      onStatus(status, message) {
+        state.ytCaptureActive = status === 'listening';
+        if (status === 'no_audio_track') {
+          state.ytStatusText = t('anYtNoAudioTrack');
+        } else if (status === 'listening') {
+          state.ytStatusText = t('anYtCapturing');
+        } else if (status === 'unavailable' || (status === 'idle' && message)) {
+          if (status === 'unavailable') state.ytStatusText = message;
+        }
+        renderAnalyzerYoutubeMetrics();
+      },
+      onUpdate(data) {
+        state.ytLiveData = data;
+        renderAnalyzerYoutubeMetrics();
+      }
+    });
+  }
+
+  function renderAnalyzerYoutubeMetrics() {
+    const statusEl = $('an-yt-status');
+    if (statusEl) {
+      statusEl.textContent = state.ytStatusText || t('anYtStatusIdle');
+    }
+
+    const srvInp = $('an-server-url');
+    if (srvInp && document.activeElement !== srvInp && srvInp.value !== state.companionServerUrl) {
+      srvInp.value = state.companionServerUrl;
+    }
+    const srvStatusEl = $('an-server-status');
+    if (srvStatusEl && state.companionServerStatus) {
+      srvStatusEl.textContent = state.companionServerStatus;
+    }
+
+    const capBtn = $('an-yt-capture-btn');
+    if (capBtn) {
+      const capTab = state.ytCaptureActive && state.ytCaptureSource === 'tab';
+      capBtn.textContent = capTab ? t('anYtCaptureStop') : t('anYtCaptureStart');
+      capBtn.classList.toggle('fc-btn-primary', !capTab);
+      capBtn.classList.toggle('fc-badge-error', capTab);
+    }
+
+    const micBtn = $('an-yt-mic-btn');
+    if (micBtn) {
+      const capMic = state.ytCaptureActive && state.ytCaptureSource === 'mic';
+      micBtn.textContent = capMic ? t('anYtMicStopBtn') : t('anYtMicBtn');
+      micBtn.classList.toggle('is-selected', capMic);
+    }
+
+    const d = state.ytLiveData;
+    const recSec = d && d.recordedSec ? d.recordedSec : ytListener ? ytListener.recordedSec : 0;
+    const finBtn = $('an-yt-finalize-btn');
+    if (finBtn) {
+      finBtn.classList.toggle('fc-hidden', recSec < 1);
+      finBtn.textContent = t('anYtFinalizeBtn', { sec: Math.floor(recSec) });
+    }
+    const recBadge = $('an-yt-rec-badge');
+    if (recBadge) {
+      recBadge.classList.toggle('fc-hidden', recSec < 0.2);
+      recBadge.textContent = t('anYtRecordedBadge', { sec: recSec.toFixed(1) });
+    }
+
+    const keyEl = $('an-yt-key-val');
+    const relEl = $('an-yt-rel-val');
+    const capoEl = $('an-yt-capo-val');
+    const candHost = $('an-yt-candidates');
+    const currSymEl = $('an-yt-curr-sym');
+    const currDiagEl = $('an-yt-curr-diag');
+    const chromaHost = $('an-yt-chroma-host');
+    const histHost = $('an-yt-history');
+
+    const chord = d && d.currentChord ? d.currentChord : null;
+    const chObj = chord ? Data.resolveChordForSymbol(chord.symbol) : null;
+    const hlPcs = chObj ? new Set(chObj.intervals.map((iv) => (chObj.root + iv) % 12)) : new Set();
+
+    if (chromaHost) {
+      chromaHost.innerHTML = SVG.renderChromagramSVG(d ? d.chroma : null, d ? d.bassChroma : null, hlPcs);
+    }
+    if (currSymEl) currSymEl.textContent = chord ? chord.symbol : '—';
+    if (currDiagEl) {
+      if (chObj) {
+        currDiagEl.innerHTML = SVG.renderChordDiagramSVG(chObj.voicings[0], {
+          leftHanded: state.leftHanded,
+          compact: true,
+          stringLabels: Data.TUNINGS[state.tuningId].labels
+        });
+      } else {
+        currDiagEl.innerHTML = '';
+      }
+    }
+
+    const keyInfo = d && d.keyInfo && d.keyInfo.key ? d.keyInfo : null;
+    if (keyEl) {
+      keyEl.textContent = keyInfo
+        ? formatKeyName(keyInfo.key.rootPc, keyInfo.key.mode, keyInfo.key.preferFlats)
+        : '—';
+    }
+    if (relEl) {
+      relEl.textContent =
+        keyInfo && keyInfo.relativeKey
+          ? formatKeyName(keyInfo.relativeKey.rootPc, keyInfo.relativeKey.mode, keyInfo.relativeKey.preferFlats)
+          : '—';
+    }
+    if (capoEl) {
+      const bestCapo = d && d.capoSuggestions && d.capoSuggestions[0];
+      capoEl.textContent = bestCapo
+        ? bestCapo.capo === 0
+          ? `Capo 0 (${bestCapo.shapeKeySymbol})`
+          : `Capo ${bestCapo.capo} → ${bestCapo.shapeKeySymbol}`
+        : '—';
+    }
+    if (candHost) {
+      candHost.innerHTML = '';
+      if (keyInfo && keyInfo.candidates) {
+        keyInfo.candidates.forEach((c, idx) => {
+          const sp = document.createElement('span');
+          sp.className = `fc-badge${idx === 0 ? ' fc-badge-primary' : ''}`;
+          sp.textContent = `${formatKeyName(c.rootPc, c.mode, c.preferFlats)} · ${Math.round(c.confidence * 100)}%`;
+          candHost.appendChild(sp);
+        });
+      }
+    }
+    if (histHost) {
+      histHost.innerHTML = '';
+      const hist = (d && d.chordHistory) || [];
+      hist.forEach((h) => {
+        const b = document.createElement('span');
+        b.className = 'fc-badge';
+        b.textContent = h.symbol;
+        histHost.appendChild(b);
+      });
+    }
+  }
+
+  function renderAnalyzerYoutube() {
+    const inp = $('an-yt-url');
+    if (inp && document.activeElement !== inp && inp.value !== state.ytUrlInput) {
+      inp.value = state.ytUrlInput;
+    }
+
+    const ws = $('an-yt-workspace');
+    if (ws) ws.classList.toggle('fc-hidden', !state.ytVideoId);
+
+    const titleEl = $('an-yt-title');
+    if (titleEl) titleEl.textContent = state.ytTitle || (state.ytVideoId ? `YouTube Video (${state.ytVideoId})` : '');
+    const authEl = $('an-yt-author');
+    if (authEl) authEl.textContent = state.ytAuthor || '';
+
+    const embedHost = $('an-yt-embed-host');
+    if (embedHost) {
+      if (!state.ytVideoId) {
+        embedHost.innerHTML = '';
+        embedHost.dataset.videoId = '';
+      } else if (embedHost.dataset.videoId !== state.ytVideoId) {
+        embedHost.innerHTML = '';
+        const iframe = document.createElement('iframe');
+        iframe.src = state.ytEmbedUrl;
+        iframe.title = state.ytTitle || 'YouTube player';
+        iframe.setAttribute(
+          'allow',
+          'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture'
+        );
+        iframe.allowFullscreen = true;
+        embedHost.appendChild(iframe);
+        embedHost.dataset.videoId = state.ytVideoId;
+      }
+    }
+
+    renderAnalyzerYoutubeMetrics();
+  }
+
+  async function loadYouTubeUrl() {
+    if (!Analyzer) return;
+    const raw = ($('an-yt-url') ? $('an-yt-url').value : state.ytUrlInput) || '';
+    state.ytUrlInput = raw.trim();
+    const parsed = Analyzer.parseYouTubeUrl(state.ytUrlInput);
+    if (!parsed.ok) {
+      if (state.ytCaptureActive && ytListener) ytListener.stop();
+      state.ytVideoId = '';
+      state.ytEmbedUrl = '';
+      state.ytTitle = '';
+      state.ytAuthor = '';
+      state.ytStatusText = t('anYtStatusInvalid');
+      renderAnalyzerYoutube();
+      return;
+    }
+
+    if (state.ytVideoId !== parsed.videoId) {
+      if (state.ytCaptureActive && ytListener) ytListener.stop();
+      if (ytListener) ytListener.resetHistory();
+      state.ytLiveData = null;
+    }
+
+    const vid = parsed.videoId;
+    state.ytVideoId = vid;
+    state.ytEmbedUrl = parsed.embedUrl;
+    state.ytTitle = `YouTube Video (${vid})`;
+    state.ytAuthor = parsed.watchUrl;
+    state.ytStatusText = t('anYtStatusLoaded', { title: state.ytTitle });
+    renderAnalyzerYoutube();
+
+    // Best-effort CORS metadata lookup (explicit user action only; never runs on initial load)
+    try {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
+      const resp = await fetch(
+        `https://noembed.com/embed?url=${encodeURIComponent(parsed.watchUrl)}`,
+        ctrl ? { signal: ctrl.signal } : undefined
+      );
+      if (timer) clearTimeout(timer);
+      if (resp && resp.ok) {
+        const meta = await resp.json();
+        if (state.ytVideoId === vid && meta && meta.title) {
+          state.ytTitle = meta.title;
+          state.ytAuthor = meta.author_name || parsed.watchUrl;
+          state.ytStatusText = t('anYtStatusLoaded', { title: meta.title });
+          const titleEl = $('an-yt-title');
+          if (titleEl) titleEl.textContent = state.ytTitle;
+          const authEl = $('an-yt-author');
+          if (authEl) authEl.textContent = state.ytAuthor;
+          const stEl = $('an-yt-status');
+          if (stEl) stEl.textContent = state.ytStatusText;
+        }
+      }
+    } catch (_) {
+      // Keep fallback ID title gracefully
+    }
+  }
+
+  async function toggleYouTubeCapture(sourceKind) {
+    if (!ytListener) return;
+    if (state.ytCaptureActive && state.ytCaptureSource === sourceKind) {
+      ytListener.stop();
+      state.ytCaptureActive = false;
+      state.ytCaptureSource = '';
+      renderAnalyzerYoutubeMetrics();
+      return;
+    }
+    if (state.analyzerMicActive && songListener) songListener.stop();
+    if (state.ytCaptureActive) ytListener.stop();
+    if (!state.ytLiveData) ytListener.resetHistory();
+
+    state.ytCaptureSource = sourceKind;
+    const started =
+      sourceKind === 'tab' ? await ytListener.startTabAudio() : await ytListener.start();
+    if (!started) {
+      state.ytCaptureActive = false;
+      state.ytCaptureSource = '';
+      renderAnalyzerYoutubeMetrics();
+    }
+  }
+
+  function finalizeYouTubeCapture() {
+    if (!Analyzer || !ytListener) return;
+    const rec = ytListener.getRecordedAudio();
+    if (!rec || rec.durationSec < 1.0) {
+      state.ytStatusText = t('anYtNeedAudio');
+      renderAnalyzerYoutubeMetrics();
+      return;
+    }
+    ytListener.stop();
+    state.ytCaptureActive = false;
+    state.ytCaptureSource = '';
+
+    pauseAnalyzerPlayback();
+    state.analyzerActiveDemoId = '';
+    state.analyzerFileName = state.ytTitle || `YouTube (${state.ytVideoId})`;
+    state.analyzerAudioBuffer = createAudioBufferFromMono(rec.samples, rec.sampleRate);
+    state.analyzerAudioRes = Analyzer.analyzeAudioSamples([rec.samples], rec.sampleRate);
+    state.analyzerOffsetSec = 0;
+    state.analyzerCapo = 0;
+    state.analyzerStatusText = t('anStatusDone', {
+      file: state.analyzerFileName,
+      dur: state.analyzerAudioRes.durationSec.toFixed(1),
+      count: state.analyzerAudioRes.segments.length
+    });
+    state.ytStatusText = state.analyzerStatusText;
+    state.analyzerSubMode = 'audio';
+    recordPracticeActivity(5);
+    renderAnalyzerTab();
+  }
+
+  function normalizeCompanionBaseUrl() {
+    const raw = ($('an-server-url') ? $('an-server-url').value : state.companionServerUrl) || 'http://127.0.0.1:8787';
+    const clean = raw.trim().replace(/\/+$/, '');
+    state.companionServerUrl = clean || 'http://127.0.0.1:8787';
+    persistState();
+    return state.companionServerUrl;
+  }
+
+  async function pingCompanionServer() {
+    const base = normalizeCompanionBaseUrl();
+    state.companionServerStatus = state.lang === 'vi' ? 'Đang kiểm tra...' : 'Checking...';
+    renderAnalyzerYoutubeMetrics();
+    try {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
+      const resp = await fetch(`${base}/api/health`, ctrl ? { signal: ctrl.signal } : undefined);
+      if (timer) clearTimeout(timer);
+      const data = await resp.json();
+      if (resp.ok && data && data.ok) {
+        state.companionServerStatus = `OK · yt-dlp: ${data.ytdlp ? 'yes' : 'no'} · ffmpeg: ${data.ffmpeg ? 'yes' : 'no'}`;
+      } else {
+        state.companionServerStatus = `HTTP ${resp.status}`;
+      }
+    } catch (_) {
+      state.companionServerStatus =
+        state.lang === 'vi' ? 'Chưa chạy (khởi động tools/companion_server.py)' : 'Offline (start tools/companion_server.py)';
+    }
+    renderAnalyzerYoutubeMetrics();
+  }
+
+  async function analyzeYouTubeViaCompanion() {
+    if (!Analyzer) return;
+    const raw = ($('an-yt-url') ? $('an-yt-url').value : state.ytUrlInput) || state.ytVideoId;
+    const parsed = Analyzer.parseYouTubeUrl(raw);
+    if (!parsed.ok) {
+      state.ytStatusText = t('anYtStatusInvalid');
+      renderAnalyzerYoutubeMetrics();
+      return;
+    }
+
+    const base = normalizeCompanionBaseUrl();
+    state.ytStatusText =
+      state.lang === 'vi'
+        ? 'Đang gửi link tới Companion Server để tải & giải mã audio...'
+        : 'Extracting audio via Companion Server...';
+    renderAnalyzerYoutubeMetrics();
+
+    try {
+      const resp = await fetch(`${base}/api/youtube/audio`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: parsed.watchUrl })
+      });
+      if (!resp.ok) {
+        let errMsg = `HTTP ${resp.status}`;
+        try {
+          const errJson = await resp.json();
+          if (errJson && errJson.message) errMsg = errJson.message;
+        } catch (_) {}
+        throw new Error(errMsg);
+      }
+
+      const rawTitleHeader = resp.headers.get('X-Video-Title');
+      const resolvedTitle = rawTitleHeader
+        ? decodeURIComponent(rawTitleHeader)
+        : state.ytTitle || `YouTube (${parsed.videoId})`;
+
+      const arrBuf = await resp.arrayBuffer();
+      let ctx = audio.ensureContext();
+      if (!ctx && typeof window !== 'undefined') {
+        const OffCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        if (OffCtx) ctx = new OffCtx(1, 44100, 44100);
+      }
+      if (!ctx || typeof ctx.decodeAudioData !== 'function') {
+        throw new Error('AudioContext unavailable');
+      }
+      const decoded = await new Promise((resolve, reject) => {
+        const p = ctx.decodeAudioData(arrBuf.slice(0), resolve, reject);
+        if (p && typeof p.then === 'function') p.then(resolve, reject);
+      });
+
+      const channels = [];
+      for (let c = 0; c < decoded.numberOfChannels; c += 1) {
+        channels.push(decoded.getChannelData(c));
+      }
+
+      pauseAnalyzerPlayback();
+      state.ytVideoId = parsed.videoId;
+      state.ytTitle = resolvedTitle;
+      state.analyzerActiveDemoId = '';
+      state.analyzerFileName = resolvedTitle;
+      state.analyzerAudioBuffer = decoded;
+      state.analyzerAudioRes = Analyzer.analyzeAudioSamples(channels, decoded.sampleRate);
+      state.analyzerOffsetSec = 0;
+      state.analyzerCapo = 0;
+      state.analyzerStatusText = t('anStatusDone', {
+        file: resolvedTitle,
+        dur: state.analyzerAudioRes.durationSec.toFixed(1),
+        count: state.analyzerAudioRes.segments.length
+      });
+      state.ytStatusText = state.analyzerStatusText;
+      state.companionServerStatus = `OK (${resolvedTitle})`;
+      state.analyzerSubMode = 'audio';
+      recordPracticeActivity(5);
+      renderAnalyzerTab();
+    } catch (err) {
+      state.ytStatusText =
+        state.lang === 'vi'
+          ? `Companion Server lỗi: ${err.message || 'Không kết nối được server.'} Bạn vẫn có thể dùng nút "Bắt Âm Thanh Tab YouTube" trực tiếp trên trình duyệt!`
+          : `Companion Server error: ${err.message || 'Unreachable.'} You can still analyze directly in browser with "Capture Tab Audio"!`;
+      renderAnalyzerYoutubeMetrics();
+    }
   }
 
   function getAnalyzerPlaybackTime() {
@@ -2887,6 +3313,16 @@
       text: '[Am]Ngày hôm qua [F]em bước đi\n[C]Để lại đây [G]những nỗi sầu\n[Dm]Giờ còn đâu [E7]giấc mơ [Am]đầu'
     },
     {
+      labelVi: 'Bolero Trữ Tình [Dm]',
+      labelEn: 'Bolero Classic [Dm]',
+      text: 'Tone gốc: Dm | Điệu: Bolero\n[Intro]\nDm Gm A7 Dm\n[Verse]\n[Dm]Chiều nay mưa bay [Gm]ngoài hiên vắng\n[C]Lòng nghe thương nhớ [F]chuyện ngày xưa\n[Bb]Đèn khuya hắt hiu [Gm]một bóng hình\n[A7]Khắc ghi ân tình [Dm]khó phai'
+    },
+    {
+      labelVi: 'Acoustic Hiện Đại [C]',
+      labelEn: 'Modern Acoustic [C]',
+      text: 'Tone: C | Điệu: Ballad\n[Verse]\n[C]Một ngày nắng ấm [G]khẽ ghé qua\n[Am]Ngân nga câu hát [Em]giữa muôn hoa\n[Chorus]\n[F]Cùng đàn vang lên [C]khúc nhạc vui\n[Dm]Cho bao âu lo [G]chóng qua thôi [C]'
+    },
+    {
       labelVi: 'Pop Hiện Đại (G)',
       labelEn: 'Pop Anthem (G)',
       text: 'G - D - Em - C\nG - D - C - G'
@@ -2903,6 +3339,212 @@
     }
   ];
 
+  function stopAutoScroll() {
+    if (state.autoScrollTimerId !== null) {
+      clearInterval(state.autoScrollTimerId);
+      state.autoScrollTimerId = null;
+    }
+    state.autoScrollActive = false;
+    const btn = $('an-autoscroll-btn');
+    if (btn) {
+      btn.textContent = t('anAutoScrollStart');
+      btn.classList.remove('is-selected');
+    }
+  }
+
+  function toggleAutoScroll() {
+    if (state.autoScrollActive) {
+      stopAutoScroll();
+      return;
+    }
+    const host = $('an-txt-preview');
+    if (!host) return;
+    state.autoScrollActive = true;
+    const btn = $('an-autoscroll-btn');
+    if (btn) {
+      btn.textContent = t('anAutoScrollStop');
+      btn.classList.add('is-selected');
+    }
+    state.autoScrollTimerId = setInterval(() => {
+      const el = $('an-txt-preview');
+      if (!el || !state.autoScrollActive) {
+        stopAutoScroll();
+        return;
+      }
+      el.scrollTop += Number(state.autoScrollSpeed) || 1;
+      if (el.scrollHeight > el.clientHeight && el.scrollTop + el.clientHeight >= el.scrollHeight - 1) {
+        stopAutoScroll();
+      }
+    }, 65);
+  }
+
+  function selectTxtPreviewChord(sym, shouldStrum) {
+    if (!sym) return;
+    state.txtSelectedChord = sym;
+    const ch = Data.resolveChordForSymbol(sym);
+    const tuning = Data.TUNINGS[state.tuningId];
+    if (shouldStrum) {
+      audio.strumChord(ch.voicings[0].frets, tuning.midi, { direction: 'down' });
+    }
+    const symEl = $('an-txt-active-sym');
+    if (symEl) symEl.textContent = `${sym} (${ch.name})`;
+    const diagEl = $('an-txt-active-diag');
+    if (diagEl) {
+      diagEl.innerHTML = SVG.renderChordDiagramSVG(ch.voicings[0], {
+        leftHanded: state.leftHanded,
+        compact: true,
+        stringLabels: tuning.labels
+      });
+    }
+    const previewEl = $('an-txt-preview');
+    if (previewEl) {
+      previewEl.querySelectorAll('.fc-inline-chord-btn').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-chord-sym') === sym);
+      });
+    }
+  }
+
+  function renderSongbook() {
+    const wrap = $('an-songbook-wrap');
+    const list = $('an-songbook-list');
+    if (!wrap || !list) return;
+    if (!state.savedSongs || state.savedSongs.length === 0) {
+      wrap.classList.add('fc-hidden');
+      list.innerHTML = '';
+      return;
+    }
+    wrap.classList.remove('fc-hidden');
+    list.innerHTML = '';
+    state.savedSongs.forEach((song) => {
+      const chip = document.createElement('div');
+      chip.className = `fc-songbook-chip${state.activeSavedSongId === song.id ? ' is-selected' : ''}`;
+
+      const loadBtn = document.createElement('button');
+      loadBtn.type = 'button';
+      loadBtn.textContent = song.title;
+      loadBtn.addEventListener('click', () => {
+        state.activeSavedSongId = song.id;
+        state.songTitleInput = song.title;
+        state.analyzerTextInput = song.text;
+        state.analyzerTextTranspose = 0;
+        state.txtSelectedChord = '';
+        analyzeCurrentChordText();
+        renderAnalyzerText();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'fc-songbook-del';
+      delBtn.setAttribute('aria-label', `Delete ${song.title}`);
+      delBtn.textContent = '×';
+      delBtn.addEventListener('click', () => {
+        state.savedSongs = state.savedSongs.filter((s) => s.id !== song.id);
+        if (state.activeSavedSongId === song.id) state.activeSavedSongId = '';
+        persistState();
+        renderSongbook();
+      });
+
+      chip.appendChild(loadBtn);
+      chip.appendChild(delBtn);
+      list.appendChild(chip);
+    });
+  }
+
+  function saveCurrentSongToSongbook() {
+    const titleInp = $('an-song-title-input');
+    const res = state.analyzerTextRes;
+    const rawTitle = (titleInp ? titleInp.value : state.songTitleInput) || '';
+    const fallbackTitle = res && res.key ? `Bài hát (${res.key.symbol})` : 'Untitled Song';
+    const title = rawTitle.trim() || fallbackTitle;
+    const text = ($('analyzer-text-input') ? $('analyzer-text-input').value : state.analyzerTextInput) || '';
+    if (!text.trim()) return;
+
+    const existing = state.savedSongs.find((s) => s.title.toLowerCase() === title.toLowerCase());
+    if (existing) {
+      existing.text = text;
+      existing.updatedAt = Date.now();
+      state.activeSavedSongId = existing.id;
+    } else {
+      const item = {
+        id: `song_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        title,
+        text,
+        updatedAt: Date.now()
+      };
+      state.savedSongs.unshift(item);
+      if (state.savedSongs.length > 30) state.savedSongs = state.savedSongs.slice(0, 30);
+      state.activeSavedSongId = item.id;
+    }
+    state.songTitleInput = title;
+    state.hacStatus =
+      state.lang === 'vi' ? `Đã lưu "${title}" vào Sổ Tay Bài Hát.` : `Saved "${title}" to your Songbook.`;
+    persistState();
+    renderAnalyzerText();
+  }
+
+  function searchHopAmChuan() {
+    if (!Analyzer) return;
+    const rawQ = ($('an-hac-query') ? $('an-hac-query').value : state.hacQuery) || '';
+    const cleanQ = rawQ.trim();
+    const parsedUrl = Analyzer.parseHopAmChuanUrl(cleanQ);
+    const targetUrl = parsedUrl.ok
+      ? parsedUrl.url
+      : Analyzer.buildHopAmChuanSearchUrl(cleanQ || state.ytTitle || 'Ballad Guitar');
+    if (typeof window !== 'undefined' && typeof window.open === 'function') {
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    }
+    state.hacStatus =
+      state.lang === 'vi'
+        ? 'Đã mở Hợp Âm Chuẩn ở tab mới — hãy bôi đen chép lời + [Hợp âm] rồi nhấn "Dán Hợp Âm Từ Clipboard".'
+        : 'Opened HopAmChuan in a new tab — copy the lyrics + [Chords] and click "Paste from Clipboard".';
+    const stEl = $('an-hac-status');
+    if (stEl) stEl.textContent = state.hacStatus;
+  }
+
+  async function importHopAmChuanUrl() {
+    if (!Analyzer) return;
+    const rawQ = ($('an-hac-query') ? $('an-hac-query').value : state.hacQuery) || '';
+    const parsed = Analyzer.parseHopAmChuanUrl(rawQ);
+    if (!parsed.ok) {
+      state.hacStatus =
+        state.lang === 'vi'
+          ? 'Hãy dán link bài hát cụ thể (ví dụ https://hopamchuan.com/song/...) để tải qua Companion Server, hoặc bấm "Mở Tìm HopAmChuan".'
+          : 'Enter a specific song URL (https://hopamchuan.com/song/...) for the Companion Server, or click "Search HopAmChuan".';
+      const stEl = $('an-hac-status');
+      if (stEl) stEl.textContent = state.hacStatus;
+      return;
+    }
+
+    const base = normalizeCompanionBaseUrl();
+    state.hacStatus = state.lang === 'vi' ? 'Đang tải bài hát từ Companion Server...' : 'Importing from Companion Server...';
+    const stEl = $('an-hac-status');
+    if (stEl) stEl.textContent = state.hacStatus;
+
+    try {
+      const resp = await fetch(`${base}/api/hopamchuan/song?url=${encodeURIComponent(parsed.url)}`);
+      const data = await resp.json();
+      if (!resp.ok || !data || !data.ok) {
+        throw new Error((data && data.message) || `HTTP ${resp.status}`);
+      }
+      state.analyzerTextInput = data.sheet || '';
+      state.songTitleInput = data.title || '';
+      state.analyzerTextTranspose = 0;
+      state.txtSelectedChord = '';
+      state.hacStatus =
+        state.lang === 'vi'
+          ? `Đã nhập thành công "${data.title}" từ Hợp Âm Chuẩn!`
+          : `Imported "${data.title}" from HopAmChuan!`;
+      analyzeCurrentChordText();
+      renderAnalyzerText();
+    } catch (err) {
+      state.hacStatus =
+        state.lang === 'vi'
+          ? `Không tải tự động được (${err.message || 'Server chưa chạy / bị chống bot'}). Hãy bấm "Mở Tìm HopAmChuan" và dán trực tiếp vào ô bên dưới.`
+          : `Could not auto-import (${err.message || 'Server offline / host blocked'}). Click "Search HopAmChuan" and paste directly below.`;
+      if (stEl) stEl.textContent = state.hacStatus;
+    }
+  }
+
   function analyzeCurrentChordText() {
     if (!Analyzer) return;
     const tr = ((state.analyzerTextTranspose % 12) + 12) % 12;
@@ -2911,7 +3553,98 @@
     state.analyzerTextRes._previewText = shiftedText;
   }
 
+  function renderInteractiveChordSheet(res) {
+    const host = $('an-txt-preview');
+    if (!host) return;
+    host.innerHTML = '';
+    const sheet = res.sheet;
+    if (!sheet || !Array.isArray(sheet.lines)) {
+      host.textContent = res._previewText || state.analyzerTextInput;
+      return;
+    }
+
+    sheet.lines.forEach((line) => {
+      if (line.type === 'blank') {
+        const sp = document.createElement('div');
+        sp.style.height = '8px';
+        host.appendChild(sp);
+        return;
+      }
+      if (line.type === 'meta') {
+        const div = document.createElement('div');
+        div.className = 'fc-hac-meta-line';
+        div.textContent = `${line.label}: ${line.value}`;
+        host.appendChild(div);
+        return;
+      }
+      if (line.type === 'section') {
+        const div = document.createElement('div');
+        const badge = document.createElement('span');
+        badge.className = 'fc-hac-section';
+        badge.textContent = `[${line.title}]`;
+        div.appendChild(badge);
+        host.appendChild(div);
+        return;
+      }
+      if (line.type === 'inline_chords') {
+        const p = document.createElement('div');
+        p.className = 'fc-hac-line';
+        line.segments.forEach((seg) => {
+          if (seg.chord) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `fc-inline-chord-btn${state.txtSelectedChord === seg.chord ? ' is-active' : ''}`;
+            btn.setAttribute('data-chord-sym', seg.chord);
+            btn.textContent = `[${seg.chord}]`;
+            btn.addEventListener('click', () => selectTxtPreviewChord(seg.chord, true));
+            p.appendChild(btn);
+          }
+          if (seg.text) {
+            p.appendChild(document.createTextNode(seg.text));
+          }
+        });
+        host.appendChild(p);
+        return;
+      }
+      if (line.type === 'chord_line') {
+        const p = document.createElement('div');
+        p.className = 'fc-hac-line is-chords-only';
+        line.tokens.forEach((tok, idx) => {
+          if (idx > 0) p.appendChild(document.createTextNode('   '));
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `fc-inline-chord-btn${state.txtSelectedChord === tok.symbol ? ' is-active' : ''}`;
+          btn.setAttribute('data-chord-sym', tok.symbol);
+          btn.textContent = tok.symbol;
+          btn.addEventListener('click', () => selectTxtPreviewChord(tok.symbol, true));
+          p.appendChild(btn);
+        });
+        host.appendChild(p);
+        return;
+      }
+
+      const lyricLine = document.createElement('div');
+      lyricLine.className = 'fc-hac-line';
+      lyricLine.textContent = line.raw;
+      host.appendChild(lyricLine);
+    });
+  }
+
   function renderAnalyzerText() {
+    const hacInp = $('an-hac-query');
+    if (hacInp && document.activeElement !== hacInp && hacInp.value !== state.hacQuery) {
+      hacInp.value = state.hacQuery;
+    }
+    const hacStatusEl = $('an-hac-status');
+    if (hacStatusEl) {
+      hacStatusEl.textContent = state.hacStatus || t('anHacStatusDefault');
+    }
+    const songTitleEl = $('an-song-title-input');
+    if (songTitleEl && document.activeElement !== songTitleEl && songTitleEl.value !== state.songTitleInput) {
+      songTitleEl.value = state.songTitleInput;
+    }
+    renderSongbook();
+
     const presetsHost = $('an-text-presets');
     if (presetsHost && presetsHost.children.length === 0) {
       TEXT_PRESETS.forEach((pr, idx) => {
@@ -2923,6 +3656,7 @@
         b.addEventListener('click', () => {
           state.analyzerTextInput = pr.text;
           state.analyzerTextTranspose = 0;
+          state.txtSelectedChord = '';
           const ta = $('analyzer-text-input');
           if (ta) ta.value = pr.text;
           analyzeCurrentChordText();
@@ -2974,6 +3708,36 @@
       });
     }
 
+    // Parsed HopAmChuan Header Metadata (Tone gốc / Capo / Điệu)
+    const metaWrap = $('an-txt-meta-wrap');
+    const metaStrip = $('an-txt-meta-strip');
+    const mInfo = res.sheet && res.sheet.meta;
+    if (metaWrap && metaStrip) {
+      metaStrip.innerHTML = '';
+      const hasMeta = Boolean(mInfo && (mInfo.declaredTone || mInfo.declaredCapo !== null || mInfo.declaredRhythm));
+      metaWrap.classList.toggle('fc-hidden', !hasMeta);
+      if (hasMeta) {
+        if (mInfo.declaredTone) {
+          const b = document.createElement('span');
+          b.className = 'fc-badge fc-badge-primary';
+          b.textContent = `${state.lang === 'vi' ? 'Tone sheet' : 'Sheet Tone'}: ${mInfo.declaredTone}`;
+          metaStrip.appendChild(b);
+        }
+        if (mInfo.declaredCapo !== null) {
+          const b = document.createElement('span');
+          b.className = 'fc-badge';
+          b.textContent = `Capo: ${mInfo.declaredCapo}`;
+          metaStrip.appendChild(b);
+        }
+        if (mInfo.declaredRhythm) {
+          const b = document.createElement('span');
+          b.className = 'fc-badge fc-badge-success';
+          b.textContent = `${state.lang === 'vi' ? 'Điệu gợi ý' : 'Rhythm'}: ${mInfo.declaredRhythm}`;
+          metaStrip.appendChild(b);
+        }
+      }
+    }
+
     const romanHost = $('an-txt-roman-list');
     if (romanHost) {
       romanHost.innerHTML = '';
@@ -2983,10 +3747,7 @@
         chip.className = `fc-btn fc-btn-sm ${getFnBadgeClass(ac.functionRole)}`;
         const tag = ac.inKey ? formatFunctionLabel(ac.functionRole) : t('anBorrowedTag');
         chip.textContent = `${ac.symbol} → ${ac.roman} (${tag})`;
-        chip.addEventListener('click', () => {
-          const ch = Data.resolveChordForSymbol(ac.symbol);
-          audio.strumChord(ch.voicings[0].frets, Data.TUNINGS[state.tuningId].midi, { direction: 'down' });
-        });
+        chip.addEventListener('click', () => selectTxtPreviewChord(ac.symbol, true));
         romanHost.appendChild(chip);
       });
     }
@@ -2995,8 +3756,9 @@
     if (capoList) {
       capoList.innerHTML = '';
       res.capoSuggestions.forEach((cp, idx) => {
-        const row = document.createElement('div');
-        row.className = 'fc-surface-inset fc-flex-between';
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'fc-surface-inset fc-flex-between fc-capo-row-btn';
         if (idx === 0) row.style.borderColor = 'var(--success)';
 
         const left = document.createElement('div');
@@ -3018,13 +3780,23 @@
 
         row.appendChild(left);
         row.appendChild(badge);
+        row.addEventListener('click', () => {
+          state.analyzerTextTranspose = state.analyzerTextTranspose - cp.capo;
+          state.txtSelectedChord = '';
+          analyzeCurrentChordText();
+          renderAnalyzerText();
+        });
         capoList.appendChild(row);
       });
     }
 
-    const previewEl = $('an-txt-preview');
-    if (previewEl) {
-      previewEl.textContent = res._previewText || state.analyzerTextInput;
+    renderInteractiveChordSheet(res);
+    const defaultSym =
+      state.txtSelectedChord && res.uniqueChords.includes(state.txtSelectedChord)
+        ? state.txtSelectedChord
+        : res.uniqueChords[0];
+    if (defaultSym) {
+      selectTxtPreviewChord(defaultSym, false);
     }
 
     const diagGrid = $('an-txt-diagrams-grid');
@@ -3050,9 +3822,7 @@
 
         tile.appendChild(lbl);
         tile.appendChild(svgWrap);
-        tile.addEventListener('click', () => {
-          audio.strumChord(ch.voicings[0].frets, tuning.midi, { direction: 'down' });
-        });
+        tile.addEventListener('click', () => selectTxtPreviewChord(sym, true));
         diagGrid.appendChild(tile);
       });
     }
@@ -3060,7 +3830,7 @@
 
   function renderAnalyzerTab() {
     const sub = state.analyzerSubMode;
-    ['audio', 'mic', 'text'].forEach((m) => {
+    ['audio', 'youtube', 'mic', 'text'].forEach((m) => {
       const btn = $(`an-sub-${m}`);
       const view = $(`analyzer-${m}-view`);
       if (btn) btn.classList.toggle('is-selected', sub === m);
@@ -3088,6 +3858,8 @@
 
     if (sub === 'audio') {
       renderAnalyzerAudioResults();
+    } else if (sub === 'youtube') {
+      renderAnalyzerYoutube();
     } else if (sub === 'mic') {
       renderAnalyzerMic();
     } else {
@@ -3582,12 +4354,14 @@
     });
 
     // Analyzer controls
-    ['audio', 'mic', 'text'].forEach((m) => {
+    ['audio', 'youtube', 'mic', 'text'].forEach((m) => {
       const b = $(`an-sub-${m}`);
       if (b) {
         b.addEventListener('click', () => {
           if (m !== 'audio') pauseAnalyzerPlayback();
           if (m !== 'mic' && state.analyzerMicActive && songListener) songListener.stop();
+          if (m !== 'youtube' && state.ytCaptureActive && ytListener) ytListener.stop();
+          if (m !== 'text') stopAutoScroll();
           state.analyzerSubMode = m;
           renderAnalyzerTab();
         });
@@ -3657,9 +4431,105 @@
       });
     }
 
+    // YouTube URL & Live Tab Capture controls
+    if ($('an-yt-url')) {
+      $('an-yt-url').addEventListener('input', (e) => {
+        state.ytUrlInput = e.target.value;
+      });
+      $('an-yt-url').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          loadYouTubeUrl();
+        }
+      });
+    }
+    if ($('an-yt-load-btn')) $('an-yt-load-btn').addEventListener('click', loadYouTubeUrl);
+    if ($('an-yt-paste-btn')) {
+      $('an-yt-paste-btn').addEventListener('click', async () => {
+        try {
+          if (navigator.clipboard && navigator.clipboard.readText) {
+            const clip = await navigator.clipboard.readText();
+            if (clip) {
+              state.ytUrlInput = clip.trim();
+              if ($('an-yt-url')) $('an-yt-url').value = state.ytUrlInput;
+              loadYouTubeUrl();
+            }
+          }
+        } catch (_) {}
+      });
+    }
+    if ($('an-yt-capture-btn')) {
+      $('an-yt-capture-btn').addEventListener('click', () => toggleYouTubeCapture('tab'));
+    }
+    if ($('an-yt-mic-btn')) {
+      $('an-yt-mic-btn').addEventListener('click', () => toggleYouTubeCapture('mic'));
+    }
+    if ($('an-yt-finalize-btn')) {
+      $('an-yt-finalize-btn').addEventListener('click', finalizeYouTubeCapture);
+    }
+    if ($('an-yt-reset-btn')) {
+      $('an-yt-reset-btn').addEventListener('click', () => {
+        if (ytListener) {
+          if (state.ytCaptureActive) ytListener.stop();
+          ytListener.resetHistory();
+        }
+        state.ytCaptureActive = false;
+        state.ytCaptureSource = '';
+        state.ytLiveData = null;
+        renderAnalyzerYoutubeMetrics();
+      });
+    }
+    if ($('an-yt-hac-search-btn')) {
+      $('an-yt-hac-search-btn').addEventListener('click', () => {
+        if (!Analyzer) return;
+        const url = Analyzer.buildHopAmChuanSearchUrl(state.ytTitle || state.ytVideoId || '');
+        if (typeof window !== 'undefined' && typeof window.open === 'function') {
+          window.open(url, '_blank', 'noopener,noreferrer');
+        }
+      });
+    }
+    if ($('an-yt-go-hac-btn')) {
+      $('an-yt-go-hac-btn').addEventListener('click', () => {
+        if (state.ytCaptureActive && ytListener) ytListener.stop();
+        state.analyzerSubMode = 'text';
+        state.hacQuery = Analyzer ? Analyzer.cleanSongTitleForSearch(state.ytTitle || '') : '';
+        if (state.ytTitle) state.songTitleInput = Analyzer ? Analyzer.cleanSongTitleForSearch(state.ytTitle) : state.ytTitle;
+        renderAnalyzerTab();
+      });
+    }
+    if ($('an-yt-send-jam-btn')) {
+      $('an-yt-send-jam-btn').addEventListener('click', () => {
+        const d = state.ytLiveData;
+        if (!d || !d.chordHistory || !d.chordHistory.length || !d.keyInfo || !d.keyInfo.key) return;
+        sendSongToJam(
+          d.chordHistory.map((h) => h.symbol),
+          d.keyInfo.key.rootPc,
+          d.keyInfo.key.mode,
+          92
+        );
+      });
+    }
+    if ($('an-yt-send-fb-btn')) {
+      $('an-yt-send-fb-btn').addEventListener('click', () => {
+        const d = state.ytLiveData;
+        if (d && d.keyInfo && d.keyInfo.key) {
+          sendKeyToFretboard(d.keyInfo.key.rootPc, d.keyInfo.key.mode);
+        }
+      });
+    }
+    if ($('an-server-url')) {
+      $('an-server-url').addEventListener('change', normalizeCompanionBaseUrl);
+    }
+    if ($('an-server-ping-btn')) $('an-server-ping-btn').addEventListener('click', pingCompanionServer);
+    if ($('an-yt-server-analyze-btn')) {
+      $('an-yt-server-analyze-btn').addEventListener('click', analyzeYouTubeViaCompanion);
+    }
+
+    // Mic listener controls
     if ($('an-mic-btn')) {
       $('an-mic-btn').addEventListener('click', async () => {
         if (!songListener) return;
+        if (state.ytCaptureActive && ytListener) ytListener.stop();
         if (state.analyzerMicActive) songListener.stop();
         else await songListener.start();
       });
@@ -3669,6 +4539,58 @@
         if (songListener) songListener.resetHistory();
         state.analyzerMicData = null;
         renderAnalyzerMic();
+      });
+    }
+
+    // HopAmChuan & Songbook & Interactive Chord Sheet controls
+    if ($('an-hac-query')) {
+      $('an-hac-query').addEventListener('input', (e) => {
+        state.hacQuery = e.target.value;
+      });
+      $('an-hac-query').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          searchHopAmChuan();
+        }
+      });
+    }
+    if ($('an-hac-search-btn')) $('an-hac-search-btn').addEventListener('click', searchHopAmChuan);
+    if ($('an-hac-import-btn')) $('an-hac-import-btn').addEventListener('click', importHopAmChuanUrl);
+    if ($('an-text-paste-btn')) {
+      $('an-text-paste-btn').addEventListener('click', async () => {
+        try {
+          if (navigator.clipboard && navigator.clipboard.readText) {
+            const txt = await navigator.clipboard.readText();
+            if (txt && txt.trim()) {
+              state.analyzerTextInput = txt;
+              state.analyzerTextTranspose = 0;
+              state.txtSelectedChord = '';
+              if ($('analyzer-text-input')) $('analyzer-text-input').value = txt;
+              analyzeCurrentChordText();
+              renderAnalyzerText();
+              return;
+            }
+          }
+        } catch (_) {}
+        state.hacStatus =
+          state.lang === 'vi'
+            ? 'Trình duyệt chặn đọc Clipboard tự động — hãy nhấn Ctrl+V (Cmd+V) trực tiếp vào khung soạn thảo bên dưới.'
+            : 'Clipboard read blocked by browser — press Ctrl+V (Cmd+V) directly inside the text box below.';
+        const stEl = $('an-hac-status');
+        if (stEl) stEl.textContent = state.hacStatus;
+      });
+    }
+    if ($('an-song-title-input')) {
+      $('an-song-title-input').addEventListener('input', (e) => {
+        state.songTitleInput = e.target.value;
+      });
+    }
+    if ($('an-song-save-btn')) $('an-song-save-btn').addEventListener('click', saveCurrentSongToSongbook);
+
+    if ($('an-autoscroll-btn')) $('an-autoscroll-btn').addEventListener('click', toggleAutoScroll);
+    if ($('an-autoscroll-speed')) {
+      $('an-autoscroll-speed').addEventListener('change', (e) => {
+        state.autoScrollSpeed = Number(e.target.value) || 1;
       });
     }
 
@@ -3686,6 +4608,7 @@
     if ($('an-tr-down-btn')) {
       $('an-tr-down-btn').addEventListener('click', () => {
         state.analyzerTextTranspose -= 1;
+        state.txtSelectedChord = '';
         analyzeCurrentChordText();
         renderAnalyzerText();
       });
@@ -3693,6 +4616,7 @@
     if ($('an-tr-up-btn')) {
       $('an-tr-up-btn').addEventListener('click', () => {
         state.analyzerTextTranspose += 1;
+        state.txtSelectedChord = '';
         analyzeCurrentChordText();
         renderAnalyzerText();
       });
@@ -3700,14 +4624,17 @@
     if ($('an-tr-reset-btn')) {
       $('an-tr-reset-btn').addEventListener('click', () => {
         state.analyzerTextTranspose = 0;
+        state.txtSelectedChord = '';
         analyzeCurrentChordText();
         renderAnalyzerText();
       });
     }
     if ($('an-text-copy-btn')) {
       $('an-text-copy-btn').addEventListener('click', async () => {
-        const preview = $('an-txt-preview');
-        const txt = preview ? preview.textContent : state.analyzerTextInput;
+        const txt =
+          state.analyzerTextRes && state.analyzerTextRes._previewText
+            ? state.analyzerTextRes._previewText
+            : state.analyzerTextInput;
         try {
           if (navigator.clipboard && navigator.clipboard.writeText) {
             await navigator.clipboard.writeText(txt);
@@ -3727,6 +4654,10 @@
         const r = state.analyzerTextRes;
         if (!r || !r.ok) return;
         sendSongToJam(r.analyzedChords.map((c) => c.symbol), r.key.rootPc, r.key.mode, 90);
+        if (r.sheet && r.sheet.meta && r.sheet.meta.suggestedPatternId) {
+          loadJamPattern(r.sheet.meta.suggestedPatternId);
+          renderJamTab();
+        }
       });
     }
     if ($('an-txt-send-fb-btn')) {

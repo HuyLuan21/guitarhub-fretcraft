@@ -160,3 +160,73 @@ test('Chord text parser, HopAmChuan inline lyrics, key detector, transposer & Ca
   const prose = Analyzer.extractChordsFromText('A sunny day in my room');
   assert.equal(prose.length, 0);
 });
+
+test('YouTube URL parser and HopAmChuan search/URL helpers validate accurately', () => {
+  const urls = [
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s',
+    'https://youtu.be/dQw4w9WgXcQ',
+    'https://music.youtube.com/watch?v=dQw4w9WgXcQ',
+    'https://youtube.com/shorts/dQw4w9WgXcQ',
+    'dQw4w9WgXcQ'
+  ];
+  for (const u of urls) {
+    const p = Analyzer.parseYouTubeUrl(u);
+    assert.equal(p.ok, true, `Expected valid YouTube URL/ID for ${u}`);
+    assert.equal(p.videoId, 'dQw4w9WgXcQ');
+    assert.equal(p.embedUrl, 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?enablejsapi=1&rel=0');
+  }
+
+  for (const bad of ['', 'https://vimeo.com/123456', 'https://youtube.com/watch?v=short', 'not a url']) {
+    const p = Analyzer.parseYouTubeUrl(bad);
+    assert.equal(p.ok, false, `Expected invalid for ${bad}`);
+  }
+
+  const cleaned = Analyzer.cleanSongTitleForSearch('Sơn Tùng M-TP - Chúng Ta Của Hiện Tại [Official MV] (4K) | Lyrics');
+  assert.equal(cleaned, 'Sơn Tùng M-TP - Chúng Ta Của Hiện Tại');
+
+  const searchUrl = Analyzer.buildHopAmChuanSearchUrl('Cắt Đôi Nỗi Sầu (Official Video)');
+  assert.ok(searchUrl.startsWith('https://hopamchuan.com/search?q='));
+  assert.ok(!searchUrl.includes('Official'));
+
+  assert.equal(Analyzer.parseHopAmChuanUrl('https://hopamchuan.com/song/1234/test').ok, true);
+  assert.equal(Analyzer.parseHopAmChuanUrl('http://127.0.0.1/ssrf').ok, false);
+});
+
+test('HopAmChuan sheet parser handles metadata headers, sections, and extended chords cleanly', () => {
+  const sheetText = [
+    'Tone gốc: Dm',
+    'Capo: 2',
+    'Điệu: Bolero',
+    'Ca sĩ: A. Test Artist',
+    '',
+    '[Intro]',
+    'Dm7 Gm9 A7sus4 Dm',
+    '[Điệp khúc]',
+    '[Dm]Chiều nay mưa [Gm6]rơi [Cmaj9]buồn [Em7b5]vương [A7]mãi'
+  ].join('\n');
+
+  const res = Analyzer.analyzeChordText(sheetText);
+  assert.equal(res.ok, true);
+  assert.equal(res.key.symbol, 'Dm');
+  assert.equal(res.sheet.meta.declaredTone, 'Dm');
+  assert.equal(res.sheet.meta.declaredCapo, 2);
+  assert.equal(res.sheet.meta.declaredRhythm, 'Bolero');
+  assert.equal(res.sheet.meta.suggestedPatternId, 'half_time');
+
+  // Verify extended chords resolve cleanly in music-data.js without crashing
+  for (const sym of ['Dm7', 'Gm9', 'A7sus4', 'Cmaj9', 'Em7b5']) {
+    const resolved = Data.resolveChordForSymbol(sym);
+    assert.ok(resolved && Array.isArray(resolved.voicings) && resolved.voicings.length >= 1, `Missing voicing for ${sym}`);
+  }
+
+  // Verify section lines parsed properly
+  assert.ok(res.sheet.lines.some((l) => l.type === 'section' && l.title === 'Điệp khúc'));
+
+  // Transpose +2 should shift chord tokens AND Tone header cleanly without touching section/metadata text
+  const tr = Analyzer.transposeChordText(sheetText, 2, false);
+  assert.ok(tr.includes('Tone gốc: Em'));
+  assert.ok(tr.includes('[Intro]'));
+  assert.ok(tr.includes('Em7 Am9 B7sus4 Em'));
+  assert.ok(tr.includes('[Em]Chiều nay mưa [Am6]rơi'));
+});
+

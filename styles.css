@@ -791,13 +791,162 @@ body {
   color: var(--warning);
 }
 
+/* YouTube URL Analyzer & HopAmChuan Interactive Sheet */
+.fc-grid-yt {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.fc-yt-frame-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background-color: #0b0a09;
+}
+
+.fc-yt-frame-wrap iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.fc-details-card summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+  user-select: none;
+}
+
+.fc-details-card[open] summary {
+  margin-bottom: 10px;
+  color: var(--primary);
+}
+
+.fc-hac-sheet {
+  max-height: 380px;
+  overflow-y: auto;
+  white-space: normal;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.fc-hac-line {
+  margin: 0 0 6px;
+  word-break: break-word;
+}
+
+.fc-hac-line.is-chords-only {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.fc-hac-meta-line {
+  font-size: 13px;
+  color: var(--muted-foreground);
+  margin: 0 0 4px;
+}
+
+.fc-hac-section {
+  display: inline-block;
+  margin: 8px 0 4px;
+  padding: 2px 10px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background-color: var(--secondary);
+  color: var(--primary);
+  border: 1px solid var(--card-border);
+}
+
+.fc-inline-chord-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  margin: 0 2px;
+  border-radius: 6px;
+  border: 1px solid var(--primary);
+  background-color: var(--secondary);
+  color: var(--primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+  cursor: pointer;
+  vertical-align: baseline;
+  transition: color 90ms ease, background-color 90ms ease;
+}
+
+.fc-inline-chord-btn:hover,
+.fc-inline-chord-btn.is-active {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.fc-capo-row-btn {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: 13px;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.fc-capo-row-btn:hover {
+  border-color: var(--primary);
+  background-color: var(--secondary);
+}
+
+.fc-songbook-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  background-color: var(--content);
+  font-size: 12px;
+}
+
+.fc-songbook-chip.is-selected {
+  border-color: var(--primary);
+  background-color: var(--secondary);
+}
+
+.fc-songbook-chip button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.fc-songbook-del {
+  color: var(--muted-foreground) !important;
+  font-weight: 700 !important;
+}
+
 /* Mobile Compact Collapsible Filters */
 .fc-mobile-toggle {
   display: none;
 }
 
 @media (max-width: 960px) {
-  .fc-grid-theory-cof {
+  .fc-grid-theory-cof,
+  .fc-grid-yt {
     grid-template-columns: minmax(0, 1fr);
   }
 }
