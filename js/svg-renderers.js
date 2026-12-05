@@ -1,0 +1,570 @@
+(function (rootScope) {
+  'use strict';
+
+  function escapeXml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  /**
+   * Renders an accessible, theme-aware vertical Chord Diagram SVG.
+   * String indexing: 0 = 6th (Low E), 5 = 1st (High e).
+   */
+  function renderChordDiagramSVG(voicing, opts) {
+    const options = opts || {};
+    const frets = (voicing && voicing.frets) || [-1, -1, -1, -1, -1, -1];
+    const fingers = (voicing && voicing.fingers) || [0, 0, 0, 0, 0, 0];
+    const barre = voicing && voicing.barre ? voicing.barre : null;
+    const leftHanded = Boolean(options.leftHanded);
+    const capo = Number(options.capo) || 0;
+    const anchorSet = options.anchorStrings instanceof Set ? options.anchorStrings : new Set();
+    const interactive = Boolean(options.interactive);
+    const compact = Boolean(options.compact);
+    const stringNames = options.stringLabels || ['E', 'A', 'D', 'G', 'B', 'e'];
+
+    let minPos = Infinity;
+    let maxPos = 0;
+    for (let s = 0; s < 6; s += 1) {
+      if (frets[s] > 0) {
+        if (frets[s] < minPos) minPos = frets[s];
+        if (frets[s] > maxPos) maxPos = frets[s];
+      }
+    }
+    const baseFret = maxPos <= 4 || minPos === Infinity ? 1 : minPos;
+    const fretCount = 4;
+
+    const width = 210;
+    const height = 248;
+    const gridLeft = 42;
+    const gridRight = 182;
+    const gridTop = 44;
+    const gridBottom = 204;
+    const stringStep = (gridRight - gridLeft) / 5;
+    const fretStep = (gridBottom - gridTop) / fretCount;
+
+    const getVisualCol = (s) => (leftHanded ? 5 - s : s);
+    const getStringX = (s) => gridLeft + getVisualCol(s) * stringStep;
+
+    const parts = [];
+    const cls = compact ? 'fc-chord-svg fc-chord-svg-compact' : 'fc-chord-svg';
+    parts.push(
+      `<svg class="${cls}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Guitar chord diagram">`
+    );
+
+    // Subtle fretboard surface behind strings
+    parts.push(
+      `<rect x="${gridLeft - 2}" y="${gridTop}" width="${gridRight - gridLeft + 4}" height="${gridBottom - gridTop}" rx="4" fill="var(--content)" />`
+    );
+
+    // Horizontal fret wires
+    for (let f = 0; f <= fretCount; f += 1) {
+      const y = gridTop + f * fretStep;
+      const isNut = f === 0 && baseFret === 1;
+      const strokeW = isNut ? 6 : 1.5;
+      const strokeCol = isNut ? 'var(--foreground)' : 'var(--border)';
+      parts.push(
+        `<line x1="${gridLeft}" y1="${y}" x2="${gridRight}" y2="${y}" stroke="${strokeCol}" stroke-width="${strokeW}" stroke-linecap="round" />`
+      );
+    }
+
+    // Base fret or Capo badge
+    if (baseFret > 1) {
+      parts.push(
+        `<text x="${gridLeft - 10}" y="${gridTop + fretStep * 0.62}" text-anchor="end" font-size="13" font-weight="700" fill="var(--foreground)">${baseFret}fr</text>`
+      );
+    } else if (capo > 0) {
+      parts.push(
+        `<text x="${gridLeft - 10}" y="${gridTop + 14}" text-anchor="end" font-size="12" font-weight="700" fill="var(--primary)">C${capo}</text>`
+      );
+    }
+
+    // Vertical string lines (graduated thickness)
+    for (let s = 0; s < 6; s += 1) {
+      const x = getStringX(s);
+      const thickness = 2.6 - s * 0.28;
+      const isMuted = frets[s] < 0;
+      parts.push(
+        `<line x1="${x}" y1="${gridTop}" x2="${x}" y2="${gridBottom}" stroke="${isMuted ? 'var(--muted-foreground)' : 'var(--foreground)'}" stroke-opacity="${isMuted ? '0.35' : '0.7'}" stroke-width="${thickness.toFixed(2)}" />`
+      );
+    }
+
+    // Open (○) and Muted (×) indicators above nut
+    for (let s = 0; s < 6; s += 1) {
+      const x = getStringX(s);
+      const f = frets[s];
+      if (f < 0) {
+        parts.push(
+          `<text x="${x}" y="${gridTop - 16}" text-anchor="middle" font-size="15" font-weight="700" fill="var(--muted-foreground)">×</text>`
+        );
+      } else if (f === 0) {
+        const isAnchor = anchorSet.has(s);
+        parts.push(
+          `<circle cx="${x}" cy="${gridTop - 21}" r="7" fill="none" stroke="${isAnchor ? 'var(--success)' : 'var(--foreground)'}" stroke-width="2.2" />`
+        );
+      }
+    }
+
+    // Barre pill
+    if (barre && barre.fret >= baseFret && barre.fret < baseFret + fretCount) {
+      const relFret = barre.fret - baseFret + 1;
+      const cy = gridTop + (relFret - 0.5) * fretStep;
+      const xA = getStringX(barre.fromString);
+      const xB = getStringX(barre.toString);
+      const minX = Math.min(xA, xB) - 11;
+      const maxX = Math.max(xA, xB) + 11;
+      parts.push(
+        `<rect x="${minX}" y="${cy - 11}" width="${maxX - minX}" height="22" rx="11" fill="var(--primary)" />`
+      );
+    }
+
+    // Fretted note dots
+    for (let s = 0; s < 6; s += 1) {
+      const f = frets[s];
+      if (f > 0) {
+        const relFret = f - baseFret + 1;
+        if (relFret >= 1 && relFret <= fretCount) {
+          const cx = getStringX(s);
+          const cy = gridTop + (relFret - 0.5) * fretStep;
+          const isAnchor = anchorSet.has(s);
+          const fillCol = 'var(--primary)';
+          const textCol = 'var(--primary-foreground)';
+          const fingerNum = fingers[s] > 0 ? fingers[s] : '';
+
+          if (isAnchor) {
+            parts.push(
+              `<circle cx="${cx}" cy="${cy}" r="14.5" fill="var(--success)" fill-opacity="0.22" stroke="var(--success)" stroke-width="2.6" />`
+            );
+          }
+          parts.push(`<circle cx="${cx}" cy="${cy}" r="10.5" fill="${fillCol}" />`);
+          if (fingerNum) {
+            parts.push(
+              `<text x="${cx}" y="${cy + 4.5}" text-anchor="middle" font-size="12" font-weight="700" fill="${textCol}">${fingerNum}</text>`
+            );
+          }
+        }
+      }
+    }
+
+    // Bottom string labels & interactive pluck strips
+    for (let s = 0; s < 6; s += 1) {
+      const x = getStringX(s);
+      let label = stringNames[s] ? stringNames[s].replace(/[0-9]/g, '') : '';
+      if (s === 5 && label === 'E') label = 'e';
+      parts.push(
+        `<text x="${x}" y="${gridBottom + 24}" text-anchor="middle" font-size="13" font-weight="600" fill="var(--muted-foreground)">${escapeXml(label)}</text>`
+      );
+
+      if (interactive && frets[s] >= 0) {
+        parts.push(
+          `<rect x="${x - 13}" y="${gridTop - 32}" width="26" height="${gridBottom - gridTop + 62}" rx="6" fill="transparent" class="fc-svg-string-hit" data-pluck-string="${s}" tabindex="0" role="button" aria-label="Pluck string ${6 - s}" />`
+        );
+      }
+    }
+
+    parts.push('</svg>');
+    return parts.join('');
+  }
+
+  /**
+   * Renders a full 15-fret interactive SVG guitar neck.
+   * String indexing: 0 = 6th (Low E, bottom row), 5 = 1st (High e, top row).
+   */
+  function renderFretboardSVG(opts) {
+    const options = opts || {};
+    const leftHanded = Boolean(options.leftHanded);
+    const capo = Number(options.capo) || 0;
+    const tuningLabels = options.tuningLabels || ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'];
+    const notes = Array.isArray(options.notes) ? options.notes : [];
+    const labelMode = options.labelMode || 'notes'; // 'notes' | 'intervals' | 'degrees'
+    const chordTonePcs = options.chordTonePcs instanceof Set ? options.chordTonePcs : null;
+    const boxRange = options.boxRange || null;
+    const activeNote = options.activeNote || null; // { stringIdx, fret }
+    const mysteryNote = options.mysteryNote || null; // { stringIdx, fret }
+    const clickable = options.clickable !== false;
+    const maxFret = options.maxFret || 15;
+
+    const width = 920;
+    const height = 244;
+    const padLeft = leftHanded ? 30 : 54;
+    const padRight = leftHanded ? 54 : 30;
+    const nutZone = 42;
+    const neckTop = 28;
+    const neckBottom = 196;
+    const neckHeight = neckBottom - neckTop;
+    const stringStep = neckHeight / 5;
+    const fretsWidth = width - padLeft - padRight - nutZone;
+
+    // Slight realistic fret narrowing toward body
+    const fretBoundaries = [0];
+    let totalWeight = 0;
+    const weights = [];
+    for (let f = 1; f <= maxFret; f += 1) {
+      const w = Math.pow(0.968, f - 1);
+      weights.push(w);
+      totalWeight += w;
+    }
+    let acc = 0;
+    for (let f = 1; f <= maxFret; f += 1) {
+      acc += weights[f - 1];
+      fretBoundaries.push((acc / totalWeight) * fretsWidth);
+    }
+
+    function getFretWireX(f) {
+      const offset = nutZone + fretBoundaries[f];
+      return leftHanded ? width - padRight - offset : padLeft + offset;
+    }
+
+    function getFretCenterX(f) {
+      if (f === 0) {
+        return leftHanded
+          ? width - padRight - nutZone * 0.5
+          : padLeft + nutZone * 0.5;
+      }
+      const xPrev = getFretWireX(f - 1);
+      const xCurr = getFretWireX(f);
+      return (xPrev + xCurr) / 2;
+    }
+
+    function getStringY(stringIdx) {
+      const row = 5 - stringIdx; // High e (5) on top
+      return neckTop + row * stringStep;
+    }
+
+    const parts = [];
+    parts.push(
+      `<svg class="fc-fretboard-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Interactive guitar fretboard">`
+    );
+
+    // Fretboard wood surface
+    const boardLeft = leftHanded ? padLeft : padLeft + nutZone;
+    const boardWidth = fretsWidth;
+    parts.push(
+      `<rect x="${boardLeft}" y="${neckTop - 8}" width="${boardWidth}" height="${neckHeight + 16}" rx="6" fill="var(--content)" stroke="var(--border)" stroke-width="1.2" />`
+    );
+
+    // CAGED position box highlight band
+    if (boxRange && boxRange.minFret >= 0 && boxRange.maxFret <= maxFret && boxRange.maxFret - boxRange.minFret < maxFret) {
+      const xA = boxRange.minFret === 0 ? getFretCenterX(0) - 18 : getFretWireX(boxRange.minFret - 1);
+      const xB = getFretWireX(boxRange.maxFret);
+      const bx = Math.min(xA, xB);
+      const bw = Math.abs(xB - xA);
+      parts.push(
+        `<rect x="${bx}" y="${neckTop - 8}" width="${bw}" height="${neckHeight + 16}" rx="4" fill="var(--primary)" fill-opacity="0.1" stroke="var(--primary)" stroke-opacity="0.35" stroke-width="1.2" />`
+      );
+    }
+
+    // Inlay dots
+    const singleInlays = [3, 5, 7, 9, 15];
+    singleInlays.forEach((f) => {
+      if (f <= maxFret) {
+        const cx = getFretCenterX(f);
+        const cy = (neckTop + neckBottom) / 2;
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="6" fill="var(--muted-foreground)" fill-opacity="0.22" />`);
+      }
+    });
+    if (maxFret >= 12) {
+      const cx12 = getFretCenterX(12);
+      parts.push(`<circle cx="${cx12}" cy="${neckTop + stringStep * 1.5}" r="6" fill="var(--muted-foreground)" fill-opacity="0.26" />`);
+      parts.push(`<circle cx="${cx12}" cy="${neckTop + stringStep * 3.5}" r="6" fill="var(--muted-foreground)" fill-opacity="0.26" />`);
+    }
+
+    // Fret wires & nut
+    for (let f = 0; f <= maxFret; f += 1) {
+      const x = getFretWireX(f);
+      const isNut = f === 0;
+      parts.push(
+        `<line x1="${x}" y1="${neckTop - 8}" x2="${x}" y2="${neckBottom + 8}" stroke="${isNut ? 'var(--foreground)' : 'var(--border)'}" stroke-width="${isNut ? 5.5 : 1.5}" />`
+      );
+    }
+
+    // Capo bar
+    if (capo > 0 && capo <= maxFret) {
+      const capoX = getFretCenterX(capo);
+      parts.push(
+        `<rect x="${capoX - 5}" y="${neckTop - 14}" width="10" height="${neckHeight + 28}" rx="5" fill="var(--warning)" fill-opacity="0.88" />`
+      );
+    }
+
+    // Fret numbers along bottom
+    for (let f = 0; f <= maxFret; f += 1) {
+      const cx = getFretCenterX(f);
+      const isMarker = [0, 3, 5, 7, 9, 12, 15].includes(f);
+      parts.push(
+        `<text x="${cx}" y="${neckBottom + 32}" text-anchor="middle" font-size="13" font-weight="${isMarker ? '700' : '500'}" fill="${isMarker ? 'var(--foreground)' : 'var(--muted-foreground)'}">${f}</text>`
+      );
+    }
+
+    // Strings & Open String Tuning Labels
+    for (let s = 0; s < 6; s += 1) {
+      const y = getStringY(s);
+      const strokeW = 3.0 - s * 0.34;
+      const startX = leftHanded ? padLeft : padLeft + nutZone;
+      const endX = leftHanded ? width - padRight - nutZone : width - padRight;
+      parts.push(
+        `<line x1="${startX}" y1="${y}" x2="${endX}" y2="${y}" stroke="var(--foreground)" stroke-opacity="0.6" stroke-width="${strokeW.toFixed(2)}" />`
+      );
+      const labelX = leftHanded ? width - padRight + 10 : padLeft - 10;
+      const anchor = leftHanded ? 'start' : 'end';
+      let baseNote = (tuningLabels[s] || '').replace(/[0-9]/g, '');
+      if (s === 5 && baseNote === 'E') baseNote = 'e';
+      parts.push(
+        `<text x="${labelX}" y="${y + 4.5}" text-anchor="${anchor}" font-size="13" font-weight="700" fill="var(--muted-foreground)">${escapeXml(baseNote)}</text>`
+      );
+    }
+
+    // Scale / Overlay Note lookup map
+    const noteMap = new Map();
+    notes.forEach((n) => {
+      noteMap.set(`${n.stringIdx}_${n.fret}`, n);
+    });
+
+    // Render Scale / Highlighted Note Circles
+    notes.forEach((n) => {
+      if (n.fret < 0 || n.fret > maxFret) return;
+      const cx = getFretCenterX(n.fret);
+      const cy = getStringY(n.stringIdx);
+      const isActive = activeNote && activeNote.stringIdx === n.stringIdx && activeNote.fret === n.fret;
+      const isChordTone = chordTonePcs ? chordTonePcs.has(n.pc) : false;
+
+      let fill = 'var(--secondary)';
+      let textFill = 'var(--secondary-foreground)';
+      let stroke = 'var(--border)';
+      let strokeW = 1.4;
+      let radius = 12.5;
+
+      if (n.isRoot) {
+        fill = 'var(--primary)';
+        textFill = 'var(--primary-foreground)';
+        stroke = 'var(--primary)';
+        radius = 13.5;
+      } else if (isChordTone) {
+        fill = 'var(--card)';
+        textFill = 'var(--foreground)';
+        stroke = 'var(--chart-2)';
+        strokeW = 2.8;
+        radius = 13;
+      }
+
+      if (isActive) {
+        fill = 'var(--foreground)';
+        textFill = 'var(--background)';
+        stroke = 'var(--warning)';
+        strokeW = 3.2;
+        radius = 14.5;
+      }
+
+      let labelText = n.noteName;
+      if (labelMode === 'intervals') labelText = n.intervalLabel;
+      else if (labelMode === 'degrees') labelText = n.degree;
+
+      parts.push(
+        `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" />`
+      );
+      parts.push(
+        `<text x="${cx}" y="${cy + 4.5}" text-anchor="middle" font-size="12" font-weight="700" fill="${textFill}">${escapeXml(labelText)}</text>`
+      );
+    });
+
+    // Active clicked note if not already in scale notes
+    if (activeNote && !noteMap.has(`${activeNote.stringIdx}_${activeNote.fret}`)) {
+      const cx = getFretCenterX(activeNote.fret);
+      const cy = getStringY(activeNote.stringIdx);
+      parts.push(
+        `<circle cx="${cx}" cy="${cy}" r="13.5" fill="var(--foreground)" stroke="var(--warning)" stroke-width="2.8" />`
+      );
+      if (activeNote.label) {
+        parts.push(
+          `<text x="${cx}" y="${cy + 4.5}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--background)">${escapeXml(activeNote.label)}</text>`
+        );
+      }
+    }
+
+    // Mystery quiz target dot
+    if (mysteryNote) {
+      const cx = getFretCenterX(mysteryNote.fret);
+      const cy = getStringY(mysteryNote.stringIdx);
+      parts.push(
+        `<circle cx="${cx}" cy="${cy}" r="15" fill="none" stroke="var(--primary)" stroke-width="2.2" stroke-opacity="0.55" />`
+      );
+      parts.push(
+        `<circle cx="${cx}" cy="${cy}" r="12.5" fill="var(--primary)" />`
+      );
+      parts.push(
+        `<text x="${cx}" y="${cy + 4.5}" text-anchor="middle" font-size="13" font-weight="800" fill="var(--primary-foreground)">${escapeXml(mysteryNote.label || '?')}</text>`
+      );
+    }
+
+    // Clickable hit targets over every string × fret (0..maxFret)
+    if (clickable) {
+      for (let s = 0; s < 6; s += 1) {
+        const cy = getStringY(s);
+        for (let f = 0; f <= maxFret; f += 1) {
+          const cx = getFretCenterX(f);
+          const halfW = f === 0 ? 18 : Math.min(24, Math.abs(getFretWireX(f) - getFretWireX(f - 1)) / 2);
+          parts.push(
+            `<rect x="${cx - halfW}" y="${cy - 14}" width="${halfW * 2}" height="28" rx="6" fill="transparent" class="fc-svg-fret-hit" data-fret-string="${s}" data-fret-num="${f}" role="button" tabindex="0" aria-label="String ${6 - s} Fret ${f}" />`
+          );
+        }
+      }
+    }
+
+    parts.push('</svg>');
+    return parts.join('');
+  }
+
+  /**
+   * Renders the Chromatic Tuner semicircular arc gauge (-50 to +50 cents).
+   */
+  function renderTunerGaugeSVG(cents, isInTune, isActive) {
+    const clamped = Math.max(-50, Math.min(50, Number(cents) || 0));
+    const width = 320;
+    const height = 178;
+    const cx = 160;
+    const cy = 148;
+    const radius = 110;
+
+    function polarToXY(degFromTop, r) {
+      const rad = ((degFromTop - 90) * Math.PI) / 180;
+      return {
+        x: cx + r * Math.cos(rad),
+        y: cy + r * Math.sin(rad)
+      };
+    }
+
+    function arcPath(degStart, degEnd, r) {
+      const p1 = polarToXY(degStart, r);
+      const p2 = polarToXY(degEnd, r);
+      return `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} A ${r} ${r} 0 0 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
+    }
+
+    // Map -50..+50 cents to -72deg..+72deg
+    const angleDeg = (clamped / 50) * 72;
+    const needleTip = polarToXY(isActive ? angleDeg : 0, radius - 14);
+    const zoneColor = !isActive
+      ? 'var(--muted-foreground)'
+      : isInTune
+      ? 'var(--success)'
+      : Math.abs(clamped) <= 18
+      ? 'var(--warning)'
+      : 'var(--error)';
+
+    const parts = [];
+    parts.push(`<svg class="fc-tuner-gauge" viewBox="0 0 ${width} ${height}" role="img" aria-label="Pitch tuning meter">`);
+
+    // Outer background arc
+    parts.push(
+      `<path d="${arcPath(-72, 72, radius)}" fill="none" stroke="var(--border)" stroke-width="14" stroke-linecap="round" />`
+    );
+    // Green center lock zone (-5 to +5 cents => -7.2deg to +7.2deg)
+    parts.push(
+      `<path d="${arcPath(-7.2, 7.2, radius)}" fill="none" stroke="var(--success)" stroke-width="14" stroke-opacity="${isInTune && isActive ? '0.95' : '0.45'}" stroke-linecap="round" />`
+    );
+
+    // Tick marks every 10 cents
+    for (let c = -50; c <= 50; c += 10) {
+      const deg = (c / 50) * 72;
+      const inner = polarToXY(deg, radius - 16);
+      const outer = polarToXY(deg, radius - (c === 0 ? 4 : 9));
+      parts.push(
+        `<line x1="${inner.x.toFixed(1)}" y1="${inner.y.toFixed(1)}" x2="${outer.x.toFixed(1)}" y2="${outer.y.toFixed(1)}" stroke="${c === 0 ? 'var(--success)' : 'var(--muted-foreground)'}" stroke-width="${c === 0 ? 2.5 : 1.4}" />`
+      );
+    }
+
+    // Scale labels (-50, 0, +50)
+    const leftLbl = polarToXY(-72, radius + 22);
+    const topLbl = polarToXY(0, radius + 22);
+    const rightLbl = polarToXY(72, radius + 22);
+    parts.push(`<text x="${leftLbl.x.toFixed(1)}" y="${leftLbl.y.toFixed(1)}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--muted-foreground)">-50¢</text>`);
+    parts.push(`<text x="${topLbl.x.toFixed(1)}" y="${topLbl.y.toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--success)">0</text>`);
+    parts.push(`<text x="${rightLbl.x.toFixed(1)}" y="${rightLbl.y.toFixed(1)}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--muted-foreground)">+50¢</text>`);
+
+    // Needle
+    parts.push(
+      `<line x1="${cx}" y1="${cy}" x2="${needleTip.x.toFixed(1)}" y2="${needleTip.y.toFixed(1)}" stroke="${zoneColor}" stroke-width="3.5" stroke-linecap="round" />`
+    );
+    parts.push(`<circle cx="${cx}" cy="${cy}" r="8" fill="${zoneColor}" />`);
+
+    parts.push('</svg>');
+    return parts.join('');
+  }
+
+  /**
+   * Renders an interactive Strumming Pattern Rail SVG.
+   */
+  function renderStrumRailSVG(pattern, activeSlotIdx, interactive) {
+    const slots = (pattern && pattern.slots) || ['D', '-', 'D', 'U', '-', 'U', 'D', 'U'];
+    const count = slots.length;
+    const width = 480;
+    const height = 96;
+    const padX = 8;
+    const gap = 6;
+    const slotW = (width - padX * 2 - gap * (count - 1)) / count;
+
+    const glyphMap = {
+      D: '↓',
+      U: '↑',
+      x: '×',
+      B: 'B',
+      '-': '·'
+    };
+
+    const parts = [];
+    parts.push(`<svg class="fc-strum-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Strumming pattern">`);
+
+    for (let i = 0; i < count; i += 1) {
+      const sym = slots[i];
+      const x = padX + i * (slotW + gap);
+      const isActive = activeSlotIdx === i;
+      const isDownBeat = i % 2 === 0;
+      const beatLabel = isDownBeat ? String(Math.floor(i / 2) + 1) : '&';
+
+      const bgFill = isActive
+        ? 'var(--primary)'
+        : sym === '-'
+        ? 'var(--content)'
+        : 'var(--secondary)';
+      const borderCol = isActive ? 'var(--primary)' : 'var(--border)';
+      const textCol = isActive
+        ? 'var(--primary-foreground)'
+        : sym === '-'
+        ? 'var(--muted-foreground)'
+        : 'var(--foreground)';
+
+      parts.push(
+        `<rect x="${x.toFixed(1)}" y="6" width="${slotW.toFixed(1)}" height="56" rx="8" fill="${bgFill}" stroke="${borderCol}" stroke-width="1.5" />`
+      );
+      parts.push(
+        `<text x="${(x + slotW / 2).toFixed(1)}" y="41" text-anchor="middle" font-size="22" font-weight="800" fill="${textCol}">${glyphMap[sym] || sym}</text>`
+      );
+      parts.push(
+        `<text x="${(x + slotW / 2).toFixed(1)}" y="84" text-anchor="middle" font-size="15" font-weight="${isDownBeat ? '700' : '500'}" fill="${isActive ? 'var(--primary)' : isDownBeat ? 'var(--foreground)' : 'var(--muted-foreground)'}">${beatLabel}</text>`
+      );
+
+      if (interactive) {
+        parts.push(
+          `<rect x="${x.toFixed(1)}" y="6" width="${slotW.toFixed(1)}" height="56" rx="8" fill="transparent" class="fc-svg-strum-hit" data-strum-slot="${i}" role="button" tabindex="0" aria-label="Toggle strum beat ${beatLabel}" />`
+        );
+      }
+    }
+
+    parts.push('</svg>');
+    return parts.join('');
+  }
+
+  const exported = {
+    renderChordDiagramSVG,
+    renderFretboardSVG,
+    renderTunerGaugeSVG,
+    renderStrumRailSVG
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = exported;
+  }
+  if (rootScope) {
+    rootScope.FretCraftSVG = exported;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

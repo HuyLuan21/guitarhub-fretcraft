@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FretCraft Guitar Studio — Learn Chords, Strumming, Scales &amp; Tuning</title>
+  <meta name="description" content="Practical interactive guitar learning studio featuring a 6-stage guided curriculum, 43-chord library with anchor-finger switch trainer, strumming progression jammer, 15-fret scale explorer, chromatic tuner, metronome, and ear drills." />
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="theme-standalone.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="fc-shell">
+    <header class="fc-header">
+      <div class="fc-brand">
+        <h1 id="app-title" class="fc-brand-title">FretCraft</h1>
+        <span class="fc-brand-sub">Guitar Practice Studio</span>
+      </div>
+
+      <div class="fc-header-controls">
+        <label class="fc-flex-row" style="gap:6px; font-size:12px; color:var(--muted-foreground);">
+          Tone
+          <select id="global-tone-select" class="fc-select" aria-label="Guitar tone preset">
+            <option value="acoustic">Acoustic Steel</option>
+            <option value="electric">Electric Clean</option>
+            <option value="nylon">Nylon Classical</option>
+          </select>
+        </label>
+
+        <button id="global-tuning-btn" type="button" class="fc-btn fc-btn-sm">Tuning: Standard</button>
+        <button id="global-lefthanded-btn" type="button" class="fc-btn fc-btn-sm" aria-pressed="false">Left-Handed</button>
+        <button id="global-mute-btn" type="button" class="fc-btn fc-btn-sm">Sound On</button>
+
+        <label class="fc-flex-row" style="gap:6px; font-size:12px; color:var(--muted-foreground);">
+          Vol
+          <input id="global-volume-range" type="range" min="0" max="100" value="80" class="fc-range" style="width:72px;" aria-label="Master volume" />
+        </label>
+
+        <button id="standalone-theme-btn" type="button" class="fc-btn fc-btn-sm">Light Mode</button>
+      </div>
+    </header>
+
+    <nav id="main-tabs" class="fc-nav" role="tablist" aria-label="Studio sections">
+      <button id="tab-btn-learn" type="button" role="tab" aria-selected="true" class="fc-tab-btn is-active">Learn</button>
+      <button id="tab-btn-chords" type="button" role="tab" aria-selected="false" class="fc-tab-btn">Chords</button>
+      <button id="tab-btn-jam" type="button" role="tab" aria-selected="false" class="fc-tab-btn">Jam</button>
+      <button id="tab-btn-fretboard" type="button" role="tab" aria-selected="false" class="fc-tab-btn">Fretboard</button>
+      <button id="tab-btn-tuner" type="button" role="tab" aria-selected="false" class="fc-tab-btn">Tuner &amp; Tempo</button>
+      <button id="tab-btn-drills" type="button" role="tab" aria-selected="false" class="fc-tab-btn">Drills</button>
+    </nav>
+
+    <main>
+      <!-- TAB 1: LEARN -->
+      <section id="panel-learn" role="tabpanel" aria-labelledby="tab-btn-learn">
+        <div class="fc-grid-2" style="margin-bottom:16px;">
+          <div class="fc-card">
+            <div class="fc-flex-between" style="margin-bottom:10px;">
+              <h2 class="fc-section-title" style="margin:0;">Practice Progress</h2>
+              <span id="learn-stat-completed" class="fc-badge fc-badge-primary">0 / 18 lessons</span>
+            </div>
+            <div class="fc-progress-track" style="margin-bottom:12px;">
+              <div id="learn-progress-fill" class="fc-progress-fill" style="width:0%;"></div>
+            </div>
+            <div class="fc-flex-row" style="gap:16px;">
+              <div class="fc-surface-inset" style="flex:1; min-width:120px;">
+                <span class="fc-label">Today's Practice</span>
+                <strong id="learn-stat-minutes" class="fc-tabular" style="font-size:18px;">0 min</strong>
+              </div>
+              <div class="fc-surface-inset" style="flex:1; min-width:120px;">
+                <span class="fc-label">Practice Streak</span>
+                <strong id="learn-stat-streak" class="fc-tabular" style="font-size:18px;">1 day</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="fc-card">
+            <div class="fc-flex-between" style="margin-bottom:8px;">
+              <h2 class="fc-section-title" style="margin:0;">Guided Daily Routine</h2>
+              <span id="routine-timer-display" class="fc-mono" style="font-size:20px; font-weight:800; color:var(--primary);">01:00</span>
+            </div>
+            <div class="fc-flex-row" style="margin-bottom:8px;">
+              <select id="routine-select" class="fc-select" style="flex:1; min-width:180px;" aria-label="Select practice routine"></select>
+              <button id="routine-start-btn" type="button" class="fc-btn fc-btn-sm fc-btn-primary">Start Block</button>
+              <button id="routine-next-btn" type="button" class="fc-btn fc-btn-sm">Next</button>
+              <button id="routine-reset-btn" type="button" class="fc-btn fc-btn-sm">Reset</button>
+            </div>
+            <p id="routine-desc" class="fc-muted" style="margin:0 0 10px;"></p>
+            <div id="routine-blocks-list" style="display:flex; flex-direction:column; gap:6px;"></div>
+          </div>
+        </div>
+
+        <div class="fc-card" style="margin-bottom:14px;">
+          <div class="fc-flex-between" style="margin-bottom:10px;">
+            <div>
+              <h2 id="curriculum-stage-title" class="fc-section-title" style="margin:0;">Stage 1: Setup, Tuning &amp; Clean Tone</h2>
+              <p id="curriculum-stage-goal" class="fc-muted" style="margin:4px 0 0;"></p>
+            </div>
+          </div>
+          <div id="curriculum-stage-pills" class="fc-flex-row"></div>
+        </div>
+
+        <div id="curriculum-lessons-grid" class="fc-grid-3"></div>
+      </section>
+
+      <!-- TAB 2: CHORDS -->
+      <section id="panel-chords" role="tabpanel" aria-labelledby="tab-btn-chords" class="fc-hidden">
+        <div class="fc-flex-row" style="margin-bottom:14px;">
+          <button id="chords-sub-library" type="button" class="fc-btn is-selected">Chord Library</button>
+          <button id="chords-sub-switch" type="button" class="fc-btn">Chord Switch Trainer</button>
+        </div>
+
+        <!-- Sub-view: Chord Library -->
+        <div id="chords-library-view" class="fc-grid-chords">
+          <div class="fc-card" style="display:flex; flex-direction:column; gap:10px;">
+            <label class="fc-label" for="chord-search-input">Search 43 Chords</label>
+            <input id="chord-search-input" type="search" class="fc-input" placeholder="e.g. Am, Fmaj7, Bm, Sus4..." />
+            <div id="chord-category-pills" class="fc-flex-row"></div>
+            <div id="chord-selector-grid" class="fc-chord-pill-grid"></div>
+          </div>
+
+          <div class="fc-card" style="display:flex; flex-direction:column; gap:14px;">
+            <div class="fc-flex-between">
+              <div>
+                <div class="fc-flex-row" style="align-items:baseline;">
+                  <h2 id="chord-detail-symbol" style="margin:0; font-size:28px; font-weight:800;">C</h2>
+                  <span id="chord-detail-name" class="fc-muted">C Major · Major</span>
+                </div>
+                <span id="chord-capo-badge" class="fc-badge fc-badge-warning fc-hidden" style="margin-top:6px;"></span>
+              </div>
+
+              <label class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
+                Capo
+                <select id="chord-capo-select" class="fc-select" aria-label="Chord capo fret">
+                  <option value="0">None (0)</option>
+                  <option value="1">Fret 1</option>
+                  <option value="2">Fret 2</option>
+                  <option value="3">Fret 3</option>
+                  <option value="4">Fret 4</option>
+                  <option value="5">Fret 5</option>
+                  <option value="6">Fret 6</option>
+                  <option value="7">Fret 7</option>
+                  <option value="8">Fret 8</option>
+                  <option value="9">Fret 9</option>
+                </select>
+              </label>
+            </div>
+
+            <div id="chord-voicing-tabs" class="fc-flex-row"></div>
+
+            <div class="fc-grid-2" style="align-items:center;">
+              <div class="fc-surface-inset" style="text-align:center;">
+                <div id="chord-diagram-host"></div>
+                <p class="fc-muted" style="margin:6px 0 0; font-size:12px;">Click any string line to pluck that single string</p>
+              </div>
+
+              <div style="display:flex; flex-direction:column; gap:10px;">
+                <div class="fc-flex-row">
+                  <button id="chord-strum-down-btn" type="button" class="fc-btn fc-btn-primary">Strum ↓</button>
+                  <button id="chord-strum-up-btn" type="button" class="fc-btn">Strum ↑</button>
+                  <button id="chord-arpeggio-btn" type="button" class="fc-btn">Arpeggiate</button>
+                </div>
+
+                <div class="fc-surface-inset">
+                  <span class="fc-label">Notes &amp; Intervals</span>
+                  <p id="chord-tones-readout" class="fc-mono" style="margin:0; font-size:12px;"></p>
+                </div>
+
+                <div class="fc-surface-inset">
+                  <span class="fc-label">Technique Tip</span>
+                  <p id="chord-tip-readout" style="margin:0; font-size:13px;"></p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sub-view: Chord Switch Trainer -->
+        <div id="chords-switch-view" class="fc-hidden" style="display:flex; flex-direction:column; gap:16px;">
+          <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+            <div class="fc-flex-between">
+              <h2 class="fc-section-title" style="margin:0;">Chord Pair &amp; Anchor Finder</h2>
+              <div id="switch-preset-pills" class="fc-flex-row"></div>
+            </div>
+            <div class="fc-flex-row">
+              <label style="flex:1; min-width:160px;">
+                <span class="fc-label">Chord A</span>
+                <select id="switch-chord-a" class="fc-select" style="width:100%;"></select>
+              </label>
+              <label style="flex:1; min-width:160px;">
+                <span class="fc-label">Chord B</span>
+                <select id="switch-chord-b" class="fc-select" style="width:100%;"></select>
+              </label>
+            </div>
+            <div class="fc-surface-inset" style="border-color:var(--success);">
+              <span class="fc-label" style="color:var(--success);">Anchor Finger Analysis (highlighted in green)</span>
+              <p id="switch-anchor-summary" style="margin:0; font-size:13px;"></p>
+            </div>
+          </div>
+
+          <div class="fc-grid-2">
+            <div id="switch-card-a" class="fc-card" style="text-align:center;">
+              <div class="fc-flex-between" style="margin-bottom:8px;">
+                <strong id="switch-title-a" style="font-size:16px;">C</strong>
+                <button id="switch-play-a-btn" type="button" class="fc-btn fc-btn-sm">Strum A</button>
+              </div>
+              <div id="switch-diagram-a"></div>
+            </div>
+
+            <div id="switch-card-b" class="fc-card" style="text-align:center;">
+              <div class="fc-flex-between" style="margin-bottom:8px;">
+                <strong id="switch-title-b" style="font-size:16px;">Am</strong>
+                <button id="switch-play-b-btn" type="button" class="fc-btn fc-btn-sm">Strum B</button>
+              </div>
+              <div id="switch-diagram-b"></div>
+            </div>
+          </div>
+
+          <div class="fc-grid-2">
+            <div class="fc-card" style="display:flex; flex-direction:column; gap:10px;">
+              <div class="fc-flex-between">
+                <h3 class="fc-section-title" style="margin:0;">1-Minute Change Drill</h3>
+                <span id="switch-drill-timer" class="fc-mono" style="font-size:20px; font-weight:800; color:var(--primary);">60s</span>
+              </div>
+              <div class="fc-flex-row" style="gap:12px;">
+                <div class="fc-surface-inset" style="flex:1;">
+                  <span class="fc-label">Count</span>
+                  <strong id="switch-drill-count" class="fc-tabular" style="font-size:22px;">0</strong>
+                </div>
+                <div class="fc-surface-inset" style="flex:1;">
+                  <span class="fc-label">Personal Best</span>
+                  <strong id="switch-drill-best" class="fc-tabular" style="font-size:14px;">0 (Building)</strong>
+                </div>
+              </div>
+              <div class="fc-flex-row">
+                <button id="switch-drill-start-btn" type="button" class="fc-btn fc-btn-primary">Start 60s Drill</button>
+                <button id="switch-drill-tap-btn" type="button" class="fc-btn" style="flex:1;">+1 Change (Space)</button>
+                <button id="switch-drill-reset-btn" type="button" class="fc-btn">Reset</button>
+              </div>
+            </div>
+
+            <div class="fc-card" style="display:flex; flex-direction:column; gap:10px;">
+              <div class="fc-flex-between">
+                <h3 class="fc-section-title" style="margin:0;">Timed Auto-Switch Loop</h3>
+                <span id="switch-bpm-val" class="fc-mono fc-badge">72 BPM</span>
+              </div>
+              <div class="fc-flex-row">
+                <input id="switch-bpm-range" type="range" min="40" max="160" value="72" class="fc-range" style="flex:1;" aria-label="Switch loop BPM" />
+                <select id="switch-beats-select" class="fc-select" aria-label="Beats per chord">
+                  <option value="2">2 beats/chord</option>
+                  <option value="4" selected>4 beats/chord</option>
+                  <option value="8">8 beats/chord</option>
+                </select>
+              </div>
+              <label class="fc-flex-row" style="font-size:13px; cursor:pointer;">
+                <input id="switch-ramp-chk" type="checkbox" style="accent-color:var(--primary);" />
+                Auto-ramp +5 BPM every 4 bars
+              </label>
+              <div class="fc-flex-between">
+                <button id="switch-loop-toggle-btn" type="button" class="fc-btn fc-btn-primary">Start Auto-Switch</button>
+                <span id="switch-loop-status" class="fc-muted">Ready for timed chord switching</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: JAM (PROGRESSIONS & STRUMMING) -->
+      <section id="panel-jam" role="tabpanel" aria-labelledby="tab-btn-jam" class="fc-hidden">
+        <div class="fc-card" style="margin-bottom:16px; display:flex; flex-direction:column; gap:10px;">
+          <div class="fc-flex-between">
+            <div class="fc-flex-row" style="flex:1; min-width:220px;">
+              <select id="jam-progression-select" class="fc-select" style="flex:1; min-width:200px;" aria-label="Chord progression preset"></select>
+              <button id="jam-play-btn" type="button" class="fc-btn fc-btn-primary">Play Jam</button>
+            </div>
+
+            <div class="fc-flex-row">
+              <label class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
+                <input id="jam-bpm-range" type="range" min="40" max="180" value="96" class="fc-range" style="width:110px;" aria-label="Jam tempo BPM" />
+                <span id="jam-bpm-val" class="fc-mono fc-badge">96 BPM</span>
+              </label>
+              <button id="jam-loop-btn" type="button" class="fc-btn fc-btn-sm is-selected">Loop</button>
+              <button id="jam-click-btn" type="button" class="fc-btn fc-btn-sm">Click</button>
+              <button id="jam-mobile-opts-btn" type="button" class="fc-btn fc-btn-sm fc-mobile-toggle">Builder</button>
+            </div>
+          </div>
+
+          <div id="jam-secondary-controls" class="fc-flex-between fc-secondary-controls is-collapsed-mobile" style="padding-top:8px; border-top:1px solid var(--card-border);">
+            <div class="fc-flex-row">
+              <label class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
+                Capo
+                <select id="jam-capo-select" class="fc-select" aria-label="Jam capo fret">
+                  <option value="0">0</option>
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                  <option value="4">4</option>
+                  <option value="5">5</option>
+                  <option value="7">7</option>
+                </select>
+              </label>
+              <select id="jam-add-chord-select" class="fc-select" aria-label="Chord to append"></select>
+              <button id="jam-add-chord-btn" type="button" class="fc-btn fc-btn-sm">+ Add Bar</button>
+              <button id="jam-clear-custom-btn" type="button" class="fc-btn fc-btn-sm">Clear</button>
+            </div>
+            <span id="jam-progression-notes" class="fc-muted"></span>
+          </div>
+        </div>
+
+        <div class="fc-grid-jam">
+          <div class="fc-card" style="display:flex; flex-direction:column; gap:14px;">
+            <div>
+              <div class="fc-flex-between" style="margin-bottom:8px;">
+                <h2 class="fc-section-title" style="margin:0;">Progression Bars</h2>
+                <div id="jam-beat-dots" class="fc-beat-dots" aria-label="Current beat"></div>
+              </div>
+              <div id="jam-bar-strip" class="fc-bar-strip"></div>
+            </div>
+
+            <div style="border-top:1px solid var(--card-border); padding-top:12px;">
+              <div class="fc-flex-between" style="margin-bottom:8px;">
+                <h3 class="fc-section-title" style="margin:0;">Strumming Pattern</h3>
+                <select id="jam-pattern-select" class="fc-select" aria-label="Strumming pattern"></select>
+              </div>
+              <div class="fc-scroll-x">
+                <div id="jam-strum-rail-host"></div>
+              </div>
+              <p id="jam-pattern-feel" class="fc-muted" style="margin:8px 0 0;"></p>
+            </div>
+          </div>
+
+          <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+            <div class="fc-surface-inset" style="text-align:center;">
+              <span class="fc-label">Now Playing</span>
+              <div id="jam-current-symbol" style="font-size:28px; font-weight:800; margin-bottom:6px;">G</div>
+              <div id="jam-current-diagram"></div>
+            </div>
+            <div class="fc-surface-inset" style="text-align:center;">
+              <span class="fc-label">Up Next</span>
+              <div id="jam-next-symbol" style="font-size:18px; font-weight:700; margin-bottom:4px; color:var(--muted-foreground);">D</div>
+              <div id="jam-next-diagram"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: FRETBOARD & SCALES -->
+      <section id="panel-fretboard" role="tabpanel" aria-labelledby="tab-btn-fretboard" class="fc-hidden">
+        <div class="fc-card" style="margin-bottom:16px; display:flex; flex-direction:column; gap:10px;">
+          <div class="fc-flex-between">
+            <div class="fc-flex-row">
+              <select id="fb-root-select" class="fc-select" aria-label="Scale root key"></select>
+              <select id="fb-scale-select" class="fc-select" aria-label="Scale type"></select>
+              <select id="fb-position-select" class="fc-select" aria-label="CAGED box position">
+                <option value="0">Full Neck (0–15)</option>
+                <option value="1" selected>CAGED Box 1</option>
+                <option value="2">CAGED Box 2</option>
+                <option value="3">CAGED Box 3</option>
+                <option value="4">CAGED Box 4</option>
+                <option value="5">CAGED Box 5</option>
+              </select>
+            </div>
+
+            <div class="fc-flex-row">
+              <button id="fb-play-scale-btn" type="button" class="fc-btn fc-btn-primary">Play Scale ↑↓</button>
+              <button id="fb-mobile-opts-btn" type="button" class="fc-btn fc-btn-sm fc-mobile-toggle">Options</button>
+            </div>
+          </div>
+
+          <div id="fb-secondary-controls" class="fc-flex-between fc-secondary-controls is-collapsed-mobile" style="padding-top:8px; border-top:1px solid var(--card-border);">
+            <div class="fc-flex-row">
+              <button id="fb-lbl-notes" type="button" class="fc-btn fc-btn-sm is-selected">Notes</button>
+              <button id="fb-lbl-intervals" type="button" class="fc-btn fc-btn-sm">Intervals</button>
+              <button id="fb-lbl-degrees" type="button" class="fc-btn fc-btn-sm">Degrees</button>
+              <select id="fb-overlay-select" class="fc-select" aria-label="Chord tone overlay"></select>
+              <label class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
+                Capo
+                <select id="fb-capo-select" class="fc-select" aria-label="Fretboard capo fret">
+                  <option value="0">0</option>
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                  <option value="4">4</option>
+                  <option value="5">5</option>
+                  <option value="7">7</option>
+                </select>
+              </label>
+            </div>
+
+            <label class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
+              Speed
+              <input id="fb-bpm-range" type="range" min="50" max="160" value="92" class="fc-range" style="width:100px;" aria-label="Scale playback BPM" />
+              <span id="fb-bpm-val" class="fc-mono fc-badge">92 BPM</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+          <div class="fc-flex-between">
+            <div class="fc-flex-row">
+              <span id="fb-window-badge" class="fc-badge fc-badge-primary">Box 1</span>
+              <span id="fb-scale-desc" class="fc-muted"></span>
+            </div>
+          </div>
+
+          <div class="fc-scroll-x">
+            <div id="fb-svg-host"></div>
+          </div>
+
+          <div class="fc-flex-between">
+            <div class="fc-flex-row">
+              <span class="fc-badge">Clicked Note: <strong id="fb-active-note">—</strong></span>
+              <span id="fb-active-freq" class="fc-badge fc-mono">0.0 Hz</span>
+              <span id="fb-active-pos" class="fc-badge">Click any fret to hear pitch</span>
+              <span id="fb-active-degree" class="fc-badge">—</span>
+            </div>
+            <div class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
+              <span>Legend:</span>
+              <span class="fc-badge fc-badge-primary">Root</span>
+              <span class="fc-badge" style="border-color:var(--chart-2);">Chord Tone</span>
+              <span class="fc-badge">Scale Note</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: TUNER & TEMPO -->
+      <section id="panel-tuner" role="tabpanel" aria-labelledby="tab-btn-tuner" class="fc-hidden">
+        <div class="fc-grid-2">
+          <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+            <div class="fc-flex-between">
+              <h2 class="fc-section-title" style="margin:0;">Chromatic Guitar Tuner</h2>
+              <select id="tuner-tuning-select" class="fc-select" aria-label="Guitar tuning preset"></select>
+            </div>
+            <p id="tuner-tuning-desc" class="fc-muted" style="margin:0;"></p>
+
+            <div class="fc-surface-inset" style="text-align:center;">
+              <div id="tuner-gauge-host"></div>
+              <div id="tuner-note-display" class="fc-tuner-note-big fc-mono" style="margin-top:4px;">—</div>
+              <div class="fc-flex-row" style="justify-content:center; margin-top:8px;">
+                <span id="tuner-cents-display" class="fc-badge fc-mono">0¢</span>
+                <span id="tuner-freq-display" class="fc-badge fc-mono">0.0 Hz</span>
+              </div>
+            </div>
+
+            <div class="fc-flex-between">
+              <button id="tuner-mic-btn" type="button" class="fc-btn fc-btn-primary">Start Microphone Tuner</button>
+              <button id="tuner-repeat-btn" type="button" class="fc-btn">Repeat Reference Tone</button>
+            </div>
+            <p id="tuner-status-banner" class="fc-muted" style="margin:0; font-size:12px;"></p>
+
+            <div>
+              <span class="fc-label">Reference Strings (click or press keys 6–1)</span>
+              <div id="tuner-peg-row" class="fc-peg-row"></div>
+            </div>
+          </div>
+
+          <div class="fc-card" style="display:flex; flex-direction:column; gap:14px;">
+            <div class="fc-flex-between">
+              <h2 class="fc-section-title" style="margin:0;">Practice Metronome</h2>
+              <div id="metro-beat-leds" class="fc-beat-dots" aria-label="Metronome beat indicators"></div>
+            </div>
+
+            <div class="fc-surface-inset" style="text-align:center; padding:18px 12px;">
+              <div class="fc-flex-row" style="justify-content:center; align-items:baseline; gap:6px;">
+                <span id="metro-bpm-display" class="fc-bpm-big fc-mono">90</span>
+                <span class="fc-muted" style="font-weight:700;">BPM</span>
+              </div>
+              <div style="margin:12px 0;">
+                <input id="metro-bpm-range" type="range" min="40" max="220" value="90" class="fc-range" style="width:100%;" aria-label="Metronome BPM" />
+              </div>
+              <div class="fc-flex-row" style="justify-content:center;">
+                <button id="metro-minus5-btn" type="button" class="fc-btn fc-btn-sm">-5</button>
+                <button id="metro-minus1-btn" type="button" class="fc-btn fc-btn-sm">-1</button>
+                <button id="metro-tap-btn" type="button" class="fc-btn">Tap Tempo</button>
+                <button id="metro-plus1-btn" type="button" class="fc-btn fc-btn-sm">+1</button>
+                <button id="metro-plus5-btn" type="button" class="fc-btn fc-btn-sm">+5</button>
+              </div>
+            </div>
+
+            <div class="fc-grid-2">
+              <label>
+                <span class="fc-label">Time Signature</span>
+                <select id="metro-timesig-select" class="fc-select" style="width:100%;">
+                  <option value="4/4">4/4 Common</option>
+                  <option value="3/4">3/4 Waltz</option>
+                  <option value="6/8">6/8 Compound</option>
+                  <option value="2/4">2/4 March</option>
+                </select>
+              </label>
+
+              <label>
+                <span class="fc-label">Subdivision</span>
+                <select id="metro-subdiv-select" class="fc-select" style="width:100%;">
+                  <option value="1">Quarter Notes</option>
+                  <option value="2">Eighth Notes</option>
+                  <option value="3">Triplets</option>
+                  <option value="4">Sixteenth Notes</option>
+                </select>
+              </label>
+            </div>
+
+            <button id="metro-toggle-btn" type="button" class="fc-btn fc-btn-primary" style="min-height:44px; font-size:15px;">Start Metronome</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: DRILLS -->
+      <section id="panel-drills" role="tabpanel" aria-labelledby="tab-btn-drills" class="fc-hidden">
+        <div class="fc-flex-row" style="margin-bottom:14px;">
+          <button id="drills-sub-fretboard" type="button" class="fc-btn is-selected">Fretboard Note Quiz</button>
+          <button id="drills-sub-ear" type="button" class="fc-btn">Guitar Ear Trainer</button>
+        </div>
+
+        <!-- Sub-view: Fretboard Quiz -->
+        <div id="drills-fretboard-view" class="fc-card" style="display:flex; flex-direction:column; gap:14px;">
+          <div class="fc-flex-between">
+            <label class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
+              Scope
+              <select id="quiz-scope-select" class="fc-select">
+                <option value="open_5">Open to Fret 5</option>
+                <option value="ea_roots">E &amp; A Barre Roots (0–12)</option>
+                <option value="full_12">Full Neck (0–12)</option>
+              </select>
+            </label>
+
+            <div class="fc-flex-row">
+              <span class="fc-badge">Streak: <strong id="quiz-streak">0</strong></span>
+              <span class="fc-badge">Best: <strong id="quiz-best">0</strong></span>
+              <span class="fc-badge">Accuracy: <strong id="quiz-accuracy">0% (0/0)</strong></span>
+            </div>
+          </div>
+
+          <div class="fc-scroll-x">
+            <div id="quiz-fretboard-host"></div>
+          </div>
+
+          <div class="fc-flex-between">
+            <span id="quiz-feedback" class="fc-badge">Identify the highlighted note on the fretboard.</span>
+            <div class="fc-flex-row">
+              <button id="quiz-replay-btn" type="button" class="fc-btn fc-btn-sm">Replay Tone</button>
+              <button id="quiz-next-btn" type="button" class="fc-btn fc-btn-sm fc-btn-primary">Next Note →</button>
+            </div>
+          </div>
+
+          <div id="quiz-note-pad" class="fc-note-pad"></div>
+
+          <div>
+            <span class="fc-label">Per-String Accuracy</span>
+            <div id="quiz-string-stats" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:8px;"></div>
+          </div>
+        </div>
+
+        <!-- Sub-view: Ear Trainer -->
+        <div id="drills-ear-view" class="fc-card fc-hidden" style="display:flex; flex-direction:column; gap:14px;">
+          <div class="fc-flex-between">
+            <div class="fc-flex-row">
+              <select id="ear-mode-select" class="fc-select" aria-label="Ear trainer mode">
+                <option value="chords">Chord Qualities</option>
+                <option value="intervals">Melodic &amp; Harmonic Intervals</option>
+              </select>
+              <select id="ear-diff-select" class="fc-select" aria-label="Ear trainer difficulty">
+                <option value="beginner">Beginner Core</option>
+                <option value="all">Full Set</option>
+              </select>
+            </div>
+
+            <div class="fc-flex-row">
+              <span class="fc-badge">Streak: <strong id="ear-streak">0</strong></span>
+              <span class="fc-badge">Accuracy: <strong id="ear-accuracy">0% (0/0)</strong></span>
+            </div>
+          </div>
+
+          <div class="fc-flex-row">
+            <button id="ear-play-primary-btn" type="button" class="fc-btn fc-btn-primary">Play Strum</button>
+            <button id="ear-play-secondary-btn" type="button" class="fc-btn">Play Arpeggio</button>
+            <button id="ear-next-btn" type="button" class="fc-btn">New Question →</button>
+          </div>
+
+          <div>
+            <span id="ear-feedback" class="fc-badge">Press Play to hear the target, then choose the matching sound.</span>
+          </div>
+
+          <div id="ear-options-pad" class="fc-ear-pad"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="js/music-data.js"></script>
+  <script src="js/audio-engine.js"></script>
+  <script src="js/tuner-engine.js"></script>
+  <script src="js/svg-renderers.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
