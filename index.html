@@ -572,7 +572,10 @@
             </div>
 
             <div class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
-              <h3 class="fc-section-title" style="margin:0;" data-i18n="thDiatonicTitle">Bộ Hợp Âm Trong Giọng (Bấm Để Nghe &amp; Xem Thế Tay)</h3>
+              <div class="fc-flex-between">
+                <h3 class="fc-section-title" style="margin:0;" data-i18n="thDiatonicTitle">Bộ Hợp Âm Trong Giọng (Bấm Để Nghe &amp; Xem Thế Tay)</h3>
+                <button id="th-cof-practice-deg-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="thCofPracticeDeg">Luyện Nghe Bậc Giọng Này →</button>
+              </div>
               <div id="th-diatonic-grid" class="fc-diatonic-grid"></div>
               <p id="th-harmonic-v7-hint" class="fc-muted fc-hidden" style="margin:0;" data-i18n="thHarmonicV7Hint"></p>
 
@@ -654,9 +657,36 @@
         </div>
 
         <!-- Theory Sub-view 4: Guitar Theory Guides -->
-        <div id="theory-guides-view" class="fc-hidden">
-          <div class="fc-card" style="margin-bottom:14px;">
-            <h2 class="fc-section-title" style="margin:0;" data-i18n="thGuidesTitle">Kiến Thức Nhạc Lý Guitar Cốt Lõi (4 Bước Nền Tảng)</h2>
+        <div id="theory-guides-view" class="fc-hidden" style="display:flex; flex-direction:column; gap:14px;">
+          <div id="th-degree-lab" class="fc-card" style="display:flex; flex-direction:column; gap:12px;">
+            <div class="fc-flex-between">
+              <div>
+                <h2 class="fc-section-title" style="margin:0; color:var(--primary);" data-i18n="thDegLabTitle">Phòng Thử Cảm Giác Từng Bậc Hợp Âm (Khi Đã Biết Tone Chủ)</h2>
+                <p class="fc-muted" style="margin:4px 0 0;" data-i18n="thDegLabDesc">Chọn tone bài hát, bấm nghe đối chiếu trực tiếp từ Chủ âm (I / i) sang từng bậc để tai thuộc màu Sáng/Trầm và nốt Bass.</p>
+              </div>
+              <div class="fc-flex-row">
+                <label class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
+                  <span data-i18n="thDegKeyLabel">Tone minh họa</span>
+                  <select id="th-deg-key-select" class="fc-select" aria-label="Degree guide example key">
+                    <option value="0:major">C Major (Đô Trưởng)</option>
+                    <option value="7:major">G Major (Sol Trưởng)</option>
+                    <option value="2:major">D Major (Rê Trưởng)</option>
+                    <option value="9:major">A Major (La Trưởng)</option>
+                    <option value="5:major">F Major (Fa Trưởng)</option>
+                    <option value="9:minor">Am (La Thứ)</option>
+                    <option value="4:minor">Em (Mi Thứ)</option>
+                    <option value="2:minor">Dm (Rê Thứ)</option>
+                  </select>
+                </label>
+                <button id="th-deg-cadence-btn" type="button" class="fc-btn fc-btn-sm" data-i18n="thDegPlayCadence">Nghe Chuẩn Chủ Âm (I–IV–V–I)</button>
+                <button id="th-deg-practice-btn" type="button" class="fc-btn fc-btn-sm fc-btn-primary" data-i18n="thDegGoDrill">Luyện Đoán Bậc Ngay →</button>
+              </div>
+            </div>
+            <div id="th-deg-cards-grid" class="fc-grid-3"></div>
+          </div>
+
+          <div class="fc-card">
+            <h2 class="fc-section-title" style="margin:0;" data-i18n="thGuidesTitle">Kiến Thức Nhạc Lý &amp; Hướng Dẫn Nghe Bậc Hợp Âm (5 Nền Tảng)</h2>
           </div>
           <div id="th-guides-grid" class="fc-grid-2"></div>
         </div>
@@ -1117,13 +1147,26 @@
           <div class="fc-flex-between">
             <div class="fc-flex-row">
               <select id="ear-mode-select" class="fc-select" aria-label="Ear trainer mode">
-                <option value="chords">Chord Qualities</option>
-                <option value="intervals">Melodic &amp; Harmonic Intervals</option>
+                <option value="degrees" data-i18n="earModeDegrees">Nghe Bậc Hợp Âm (I – IV – V – vi)</option>
+                <option value="progressions" data-i18n="earModeProgressions">Nghe Chuỗi Vòng Hợp Âm (4 bậc)</option>
+                <option value="chords" data-i18n="earModeChords">Chất Hợp Âm (Trưởng / Thứ / 7)</option>
+                <option value="intervals" data-i18n="earModeIntervals">Quãng 2 Nốt (Intervals)</option>
               </select>
               <select id="ear-diff-select" class="fc-select" aria-label="Ear trainer difficulty">
-                <option value="beginner">Beginner Core</option>
-                <option value="all">Full Set</option>
+                <option value="beginner" data-i18n="earDiffBeginner">Cơ Bản (4 bậc chính)</option>
+                <option value="all" data-i18n="earDiffAll">Nâng Cao (Đầy đủ)</option>
               </select>
+              <label id="ear-key-wrap" class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
+                <span data-i18n="earKeyLabel">Tone chuẩn</span>
+                <select id="ear-key-select" class="fc-select" aria-label="Ear trainer reference key">
+                  <option value="0:major">C Major</option>
+                  <option value="7:major">G Major</option>
+                  <option value="2:major">D Major</option>
+                  <option value="9:minor">Am (Thứ)</option>
+                  <option value="4:minor">Em (Thứ)</option>
+                  <option value="random" data-i18n="earKeyRandom">Ngẫu nhiên (Trưởng)</option>
+                </select>
+              </label>
             </div>
 
             <div class="fc-flex-row">
@@ -1132,14 +1175,23 @@
             </div>
           </div>
 
+          <div id="ear-context-banner" class="fc-surface-inset" style="display:flex; flex-direction:column; gap:8px;">
+            <div class="fc-flex-between">
+              <span id="ear-context-title" style="font-size:13px; font-weight:700;">—</span>
+              <span id="ear-context-tip" class="fc-muted" style="font-size:12px;">—</span>
+            </div>
+            <div id="ear-context-slots" class="fc-flex-row" style="gap:8px;"></div>
+          </div>
+
           <div class="fc-flex-row">
-            <button id="ear-play-primary-btn" type="button" class="fc-btn fc-btn-primary">Nghe Quạt Hợp Âm</button>
-            <button id="ear-play-secondary-btn" type="button" class="fc-btn">Nghe Rải Từng Nốt</button>
+            <button id="ear-play-primary-btn" type="button" class="fc-btn fc-btn-primary">Nghe Tone Chủ → Hợp Âm Đố</button>
+            <button id="ear-play-secondary-btn" type="button" class="fc-btn">Định Vị (I–V–I) → Hợp Âm Đố</button>
+            <button id="ear-hint-btn" type="button" class="fc-btn" data-i18n="earPlayBassHint">Gợi Ý Nốt Bass</button>
             <button id="ear-next-btn" type="button" class="fc-btn" data-i18n="earNext">Câu Tiếp →</button>
           </div>
 
           <div>
-            <span id="ear-feedback" class="fc-badge">Press Play to hear the target, then choose the matching sound.</span>
+            <span id="ear-feedback" class="fc-badge" style="white-space:normal; text-align:left; line-height:1.45;">Bấm nghe rồi chọn đúng bậc hợp âm tương ứng.</span>
           </div>
 
           <div id="ear-options-pad" class="fc-ear-pad"></div>

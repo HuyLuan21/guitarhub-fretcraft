@@ -3091,6 +3091,193 @@
     }
   ];
 
+  const DEGREE_EAR_PROFILES = {
+    major: [
+      {
+        roman: 'I',
+        degreeIndex: 0,
+        quality: 'Major',
+        qualityVi: 'Trưởng (Sáng)',
+        qualityEn: 'Major (Bright)',
+        role: 'tonic',
+        bassStepVi: 'Nốt bass giữ nguyên gốc Chủ âm (0 ngăn)',
+        bassStepEn: 'Bass anchors directly on the Tonic root (0 semitones)',
+        feelVi: 'Điểm tựa vững chắc, êm ái, cảm giác "về nhà" hoàn toàn.',
+        feelEn: 'Home base — settled, grounded, zero harmonic tension.',
+        cueVi: 'Thường mở đầu đoạn hát và là đích hạ cánh cuối điệp khúc.',
+        cueEn: 'Usually opens the verse and lands at the very end of choruses.',
+        demoRomans: ['I', 'V', 'I']
+      },
+      {
+        roman: 'IV',
+        degreeIndex: 3,
+        quality: 'Major',
+        qualityVi: 'Trưởng (Sáng)',
+        qualityEn: 'Major (Bright)',
+        role: 'subdominant',
+        bassStepVi: 'Bass tiến lên Quãng 4 (+5 ngăn hoặc xuống 1 dây cùng ngăn)',
+        bassStepEn: 'Bass steps up a 4th (+5 frets, or next thinner string same fret)',
+        feelVi: 'Mở rộng thoáng đãng, bay lên nhẹ nhàng nhưng không gắt.',
+        feelEn: 'Warm, uplifting expansion — opens space without strong tension.',
+        cueVi: 'Rất hay dùng để mở đầu điệp khúc hoặc nối sang V để đẩy cao trào.',
+        cueEn: 'Classic chorus lift chord; often flows straight into V or back to I.',
+        demoRomans: ['I', 'IV', 'I']
+      },
+      {
+        roman: 'V',
+        degreeIndex: 4,
+        quality: 'Major',
+        qualityVi: 'Trưởng (Sáng)',
+        qualityEn: 'Major (Bright)',
+        role: 'dominant',
+        bassStepVi: 'Bass nhảy lên Quãng 5 (+7 ngăn, hoặc dưới 1 dây tiến +2 ngăn)',
+        bassStepEn: 'Bass leaps a 5th (+7 frets / power-chord shape, +2 frets thinner string)',
+        feelVi: 'Căng tràn và hút cực mạnh về lại Chủ âm I.',
+        feelEn: 'Bright magnetic tension demanding resolution straight back to I.',
+        cueVi: 'Gần như luôn xuất hiện ngay trước lúc câu hát dứt về I.',
+        cueEn: 'Almost always arrives right before a cadence lands back home on I.',
+        demoRomans: ['I', 'IV', 'V', 'I']
+      },
+      {
+        roman: 'vi',
+        degreeIndex: 5,
+        quality: 'Minor',
+        qualityVi: 'Thứ (Trầm)',
+        qualityEn: 'Minor (Dark)',
+        role: 'tonic',
+        bassStepVi: 'Bass lùi 3 ngăn từ Chủ âm I xuống Giọng Thứ Song Song',
+        bassStepEn: 'Bass steps down 3 semitones to the Relative Minor root',
+        feelVi: 'Trầm lắng, tự sự nhưng chuyển từ I sang rất mượt vì chung 2 nốt.',
+        feelEn: 'Bittersweet emotional drop — shares 2 notes with I so transitions softly.',
+        cueVi: 'Nhịp 3 trong vòng Pop Quốc Dân (I–V–vi–IV) hoặc tạo "kết lừa" (V → vi).',
+        cueEn: '3rd chord of the Pop loop (I–V–vi–IV) or classic V → vi deceptive turn.',
+        demoRomans: ['I', 'vi', 'IV', 'V']
+      },
+      {
+        roman: 'ii',
+        degreeIndex: 1,
+        quality: 'Minor',
+        qualityVi: 'Thứ (Trầm)',
+        qualityEn: 'Minor (Dark)',
+        role: 'subdominant',
+        bassStepVi: 'Bass nhích lên đúng 1 cung (+2 ngăn) so với Chủ âm I',
+        bassStepEn: 'Bass steps up 1 whole step (+2 frets) above the Tonic root',
+        feelVi: 'Buồn dịu và có lực đẩy tới, chuẩn bị lấy đà cho hợp âm V.',
+        feelEn: 'Warm, purposeful minor pre-dominant color leaning forward into V.',
+        cueVi: 'Gặp chuỗi mượt mà sắp về kết bài (ii → V → I) hoặc thay cho IV.',
+        cueEn: 'Spot it inside smooth ii → V → I turnarounds instead of IV.',
+        demoRomans: ['I', 'ii', 'V', 'I']
+      },
+      {
+        roman: 'iii',
+        degreeIndex: 2,
+        quality: 'Minor',
+        qualityVi: 'Thứ (Trầm)',
+        qualityEn: 'Minor (Dark)',
+        role: 'tonic',
+        bassStepVi: 'Bass tiến 2 cung (+4 ngăn) hoặc lùi nhẹ nửa cung trước IV',
+        bassStepEn: 'Bass sits a Major 3rd (+4 frets) above I, half-step below IV',
+        feelVi: 'Mơ màng, lửng lơ hoài niệm; ít đứng kết mà làm cầu nối.',
+        feelEn: 'Nostalgic, floating minor color linking I cleanly into IV or vi.',
+        cueVi: 'Nghe quen tai trong Canon (I–V–vi–iii–IV) hoặc cầu nối dịu I → iii → IV.',
+        cueEn: 'Signature bridge in Canon (I–V–vi–iii–IV) and gentle I → iii → IV climbs.',
+        demoRomans: ['I', 'iii', 'IV', 'V']
+      }
+    ],
+    minor: [
+      {
+        roman: 'i',
+        degreeIndex: 0,
+        quality: 'Minor',
+        qualityVi: 'Thứ (Trầm)',
+        qualityEn: 'Minor (Dark)',
+        role: 'tonic',
+        bassStepVi: 'Nốt bass giữ nguyên gốc Thứ Chủ âm (0 ngăn)',
+        bassStepEn: 'Bass rests squarely on the Minor Tonic root (0 semitones)',
+        feelVi: 'Trung tâm tĩnh lặng, sâu lắng của toàn bộ bài giọng Thứ.',
+        feelEn: 'Dark, grounded home chord of a minor-key song.',
+        cueVi: 'Mở đầu và khép lại đoạn điệp khúc của đa số bản Ballad / Bolero Thứ.',
+        cueEn: 'Anchors both the opening and final resolution of minor ballads.',
+        demoRomans: ['i', 'V7', 'i']
+      },
+      {
+        roman: 'iv',
+        degreeIndex: 3,
+        quality: 'Minor',
+        qualityVi: 'Thứ (Trầm)',
+        qualityEn: 'Minor (Dark)',
+        role: 'subdominant',
+        bassStepVi: 'Bass tiến lên Quãng 4 (+5 ngăn / sang dây dưới cùng ngăn)',
+        bassStepEn: 'Bass moves up a 4th (+5 frets / thinner string same fret)',
+        feelVi: 'Trầm sâu hơn nữa, day dứt và mở ra cao trào buồn.',
+        feelEn: 'Deepens the minor mood with sorrowful subdominant lift.',
+        cueVi: 'Bước đệm kinh điển ở đầu điệp khúc Bolero / Ballad Thứ (i → iv).',
+        cueEn: 'Iconic minor chorus lift (i → iv) before building into V7 or VI.',
+        demoRomans: ['i', 'iv', 'i']
+      },
+      {
+        roman: 'V7',
+        degreeIndex: 'harmonicV7',
+        quality: 'Dom7',
+        qualityVi: 'Bảy Át (Căng)',
+        qualityEn: 'Dom 7th (Tension)',
+        role: 'dominant',
+        bassStepVi: 'Bass nhảy lên Quãng 5 (+7 ngăn) — đổi từ Thứ sang 7 căng!',
+        bassStepEn: 'Bass leaps a 5th (+7 frets) — sharp Major 3rd + b7 pull!',
+        feelVi: 'Rất kịch tính, réo rắt và kéo giật thẳng về hợp âm Thứ i.',
+        feelEn: 'Dramatic harmonic-minor tension begging to resolve back to i.',
+        cueVi: 'Nghe thấy màu Bảy gắt ngay cuối câu Bolero/Ballad trước khi về i.',
+        cueEn: 'Unmistakable Bolero/classical turnaround right before resolving to i.',
+        demoRomans: ['i', 'iv', 'V7', 'i']
+      },
+      {
+        roman: 'VI',
+        degreeIndex: 5,
+        quality: 'Major',
+        qualityVi: 'Trưởng (Sáng)',
+        qualityEn: 'Major (Bright)',
+        role: 'subdominant',
+        bassStepVi: 'Bass lùi xuống 2 cung (-4 ngăn) từ i sang hợp âm Trưởng',
+        bassStepEn: 'Bass drops a Major 3rd (-4 frets) onto a warm Major chord',
+        feelVi: 'Bừng sáng nhẹ nhưng vẫn man mác, giải tỏa phần nào u tối.',
+        feelEn: 'Warm bittersweet Major glow opening out from the minor tonic.',
+        cueVi: 'Cực phổ biến ngay sau i trong Ballad hiện đại (i → VI → III → VII).',
+        cueEn: 'Very common 2nd chord in modern minor progressions (i → VI → III → VII).',
+        demoRomans: ['i', 'VI', 'VII', 'i']
+      },
+      {
+        roman: 'VII',
+        degreeIndex: 6,
+        quality: 'Major',
+        qualityVi: 'Trưởng (Sáng)',
+        qualityEn: 'Major (Bright)',
+        role: 'dominant',
+        bassStepVi: 'Bass lùi đúng 1 cung (-2 ngăn) ngay dưới Chủ âm i',
+        bassStepEn: 'Bass sits 1 whole step (-2 frets) below the minor Tonic i',
+        feelVi: 'Mạnh mẽ, hào sảng kiểu Pop/Rock, đẩy tới sang III hoặc về i.',
+        feelEn: 'Driving rock/acoustic lift sitting a whole step below i.',
+        cueVi: 'Xuất hiện khi bass đi bậc thang xuống (i → VII → VI) hoặc VII → i.',
+        cueEn: 'Classic in descending-bass lines (i → VII → VI) and rock VII → i returns.',
+        demoRomans: ['i', 'VII', 'VI', 'V7']
+      },
+      {
+        roman: 'III',
+        degreeIndex: 2,
+        quality: 'Major',
+        qualityVi: 'Trưởng (Sáng)',
+        qualityEn: 'Major (Bright)',
+        role: 'tonic',
+        bassStepVi: 'Bass tiến lên 3 ngăn (+3 ngăn) sang Giọng Trưởng Song Song!',
+        bassStepEn: 'Bass steps up 3 semitones to the bright Relative Major!',
+        feelVi: 'Sáng bừng hẳn lên như chuyển tạm sang giọng Trưởng đầy hy vọng.',
+        feelEn: 'Sudden bright Relative-Major lift inside a minor song.',
+        cueVi: 'Đứng ở giữa vòng 4 hợp âm quen thuộc (i → VI → III → VII, như Am–F–C–G).',
+        cueEn: 'Bright center of i–VI–III–VII loops (like Am–F–C–G).',
+        demoRomans: ['i', 'III', 'VII', 'i']
+      }
+    ]
+  };
+
   const THEORY_GUIDES = [
     {
       id: 'guide_chromatic',
@@ -3159,6 +3346,25 @@
         'Bước 2 — Phân biệt Song Song: Cùng bộ {C, G, Am, F} nhưng câu hát kết ở C là Đô Trưởng, kết ở Am là La Thứ.',
         'Bước 3 — Nhìn hợp âm chỉ điểm & Chọn Capo: Thấy E7 đi với Am → chắc chắn tone Am! Gặp bài nhiều phím đen (Eb, Bb) → kẹp Capo 1 hoặc 3 để đánh bộ C hoặc G.'
       ]
+    },
+    {
+      id: 'guide_hear_degrees',
+      titleEn: '5. How to Hear Chord Degrees Once You Know the Key (I–ii–iii–IV–V–vi)',
+      titleVi: '5. Cách Nghe & Bắt Bậc Hợp Âm Khi Đã Biết Tone Chủ (I–ii–iii–IV–V–vi)',
+      summaryEn: 'Once the tonic key is locked in, narrow choices down by Major vs Minor color, track the lowest bass note, and match each degree’s gravity.',
+      summaryVi: 'Khi đã xác định được tone chủ, bạn chỉ cần chia màu Sáng/Trầm, bám theo nốt trầm (bass) và nhận diện tính cách riêng của 6 bậc chính.',
+      bulletsEn: [
+        '1) Split Bright vs Dark first: In a Major key, Bright chords can only be I, IV, or V; Dark chords are almost always vi, ii, or iii.',
+        '2) Hum the lowest bass note: Moving +5 frets from Tonic leads to IV (subdominant lift), +7 frets leads to V (dominant tension), and −3 frets drops to vi (smooth relative minor).',
+        '3) Spot signature progressions: Canon bridge often walks I → V → vi → iii → IV; smooth cadences run ii → V → I; Bolero minor tunes lean hard on iv → V7 → i.',
+        '4) Practice daily: Use the interactive Degree Sound Lab right above, then test your ear in Drills → Ear Trainer (Chord Degrees) and verify real songs in Song Analyzer at 0.75x with A–B Loop.'
+      ],
+      bulletsVi: [
+        'Bước 1 — Chia đôi Sáng / Trầm: Nghe hợp âm sáng (Trưởng) trong giọng Trưởng thì khoanh vùng ngay vào I – IV – V; nghe trầm (Thứ) thì chỉ còn vi – ii – iii.',
+        'Bước 2 — Ngân theo nốt Bass trầm nhất: Từ gốc I nhích +5 ngăn là IV (mở rộng), nhảy +7 ngăn là V (căng hút về nhà), lùi 3 ngăn là vi (chuyển êm từ sáng sang buồn).',
+        'Bước 3 — Bắt mô-típ kinh điển: Điệp khúc bùng sáng hay mở bằng IV; câu kết hay qua ii → V → I; Bolero/Ballad Thứ rất hay nhấn iv → V7 → i.',
+        'Bước 4 — Luyện phản xạ mỗi ngày: Bấm nghe đối chiếu ở Phòng Thử Cảm Giác Bậc phía trên, sau đó sang tab Luyện Tập → Nghe Bậc Hợp Âm hoặc bật Dò Tone (0.75x + Lặp A–B) để tự dò bài thật.'
+      ]
     }
   ];
 
@@ -3177,6 +3383,7 @@
     INTERVALS_TABLE,
     CHORD_FORMULAS,
     THEORY_PROGRESSIONS,
+    DEGREE_EAR_PROFILES,
     THEORY_GUIDES,
     midiToFreq,
     getNoteName,

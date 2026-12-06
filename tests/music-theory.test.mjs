@@ -198,7 +198,16 @@ test('Circle of Fifths, Diatonic Chords, Intervals, Chord Formulas, and Theory P
   assert.equal(Data.INTERVALS_TABLE.length, 13);
   assert.equal(Data.CHORD_FORMULAS.length, 10);
   assert.equal(Data.THEORY_PROGRESSIONS.length, 8);
-  assert.equal(Data.THEORY_GUIDES.length, 4);
+  assert.equal(Data.THEORY_GUIDES.length, 5);
+  assert.ok(Data.DEGREE_EAR_PROFILES && Array.isArray(Data.DEGREE_EAR_PROFILES.major) && Array.isArray(Data.DEGREE_EAR_PROFILES.minor));
+  assert.equal(Data.DEGREE_EAR_PROFILES.major.length, 6);
+  assert.equal(Data.DEGREE_EAR_PROFILES.minor.length, 6);
+  for (const [modeName, list] of [['major', Data.DEGREE_EAR_PROFILES.major], ['minor', Data.DEGREE_EAR_PROFILES.minor]]) {
+    for (const p of list) {
+      assert.ok(p.roman && p.feelVi && p.feelEn && p.cueVi && p.cueEn && p.bassStepVi && p.bassStepEn, `${modeName} ${p.roman} complete`);
+      assert.ok(Array.isArray(p.demoRomans) && p.demoRomans.length >= 3, `${modeName} ${p.roman} demoRomans`);
+    }
+  }
 
   const gMaj = Data.getKeyDiatonicChords(7, 'major');
   assert.deepEqual(gMaj.chords.map((c) => c.symbol), ['G', 'Am', 'Bm', 'C', 'D', 'Em', 'F#dim']);

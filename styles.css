@@ -189,7 +189,9 @@ body {
   background-color: var(--primary);
 }
 
-.fc-btn-success {
+.fc-btn-success,
+.fc-btn.fc-btn-success,
+.fc-btn.fc-btn-success:hover {
   background-color: var(--success);
   border-color: var(--success);
   color: var(--primary-foreground);
@@ -205,7 +207,8 @@ body {
   border-radius: 9999px;
 }
 
-.fc-btn.is-selected {
+.fc-btn.is-selected,
+.fc-btn.is-selected:hover {
   background-color: var(--primary);
   border-color: var(--primary);
   color: var(--primary-foreground);
@@ -520,6 +523,49 @@ body {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
   gap: 8px;
+}
+
+.fc-ear-pad.is-wide {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.fc-deg-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background-color: var(--content);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.fc-deg-card.is-playing {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 26%, transparent);
+}
+
+.fc-deg-step-pill {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 72px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background-color: var(--card);
+  font-size: 13px;
+  font-weight: 700;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.fc-deg-step-pill.is-active {
+  border-color: var(--primary);
+  background-color: color-mix(in srgb, var(--primary) 14%, var(--card));
+  color: var(--primary);
+  transform: translateY(-1px);
 }
 
 .fc-peg-row {

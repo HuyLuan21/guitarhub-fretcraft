@@ -293,10 +293,24 @@ def run_functional_suite(page, wav_path: pathlib.Path, label: str, companion_por
         time.sleep(0.12)
         page.screenshot(path=str(SCRATCH_DIR / 'desktop_dark_theory_capo.png'))
 
-    # 2d. Guides
+    # 2d. Guides & Degree Sound Lab
     page.click('#th-sub-guides')
-    assert page.locator('#th-guides-grid article').count() == 4
+    assert page.locator('#th-guides-grid article').count() == 5
+    assert page.locator('#th-deg-cards-grid .fc-deg-card').count() == 6
+    page.select_option('#th-deg-key-select', '9:minor')
+    assert 'V7 · E7' in page.inner_text('#th-deg-cards-grid')
+    page.select_option('#th-deg-key-select', '0:major')
+    assert 'IV · F' in page.inner_text('#th-deg-cards-grid')
+    page.click('#th-deg-cadence-btn')
+    page.click('#th-deg-pair-1')
     assert_layout_and_fonts(page, f'{label}:theory_guides')
+    if capture_shots:
+        time.sleep(0.12)
+        page.screenshot(path=str(SCRATCH_DIR / 'desktop_dark_theory_guides.png'))
+    page.click('#th-deg-practice-btn')
+    assert not page.locator('#panel-drills').evaluate("el => el.classList.contains('fc-hidden')")
+    assert not page.locator('#drills-ear-view').evaluate("el => el.classList.contains('fc-hidden')")
+    assert page.locator('#ear-mode-select').input_value() == 'degrees'
 
     # 3. Song Analyzer Tab (Demo + WAV Upload + Capo + YouTube + Mic + HopAmChuan)
     page.click('#tab-btn-analyzer')
@@ -498,12 +512,30 @@ def run_functional_suite(page, wav_path: pathlib.Path, label: str, companion_por
 
     # 8. Drills Tab (Fretboard Quiz + Ear Trainer + Key/Theory Quiz)
     page.click('#tab-btn-drills')
+    page.click('#drills-sub-fretboard')
     page.click('#quiz-note-btn-0')
     assert '(0/1)' in page.inner_text('#quiz-accuracy') or '(1/1)' in page.inner_text('#quiz-accuracy')
     assert_layout_and_fonts(page, f'{label}:drills_fretboard')
 
     page.click('#drills-sub-ear')
+    page.select_option('#ear-mode-select', 'degrees')
+    assert not page.locator('#ear-context-banner').evaluate("el => el.classList.contains('fc-hidden')")
+    assert not page.locator('#ear-hint-btn').evaluate("el => el.classList.contains('fc-hidden')")
+    page.click('#ear-hint-btn')
     page.locator('#ear-options-pad button').first.click()
+    assert ('(0/' in page.inner_text('#ear-accuracy')) or ('(1/' in page.inner_text('#ear-accuracy'))
+    if capture_shots:
+        time.sleep(0.12)
+        page.screenshot(path=str(SCRATCH_DIR / 'desktop_dark_drills_ear_degrees.png'))
+    page.select_option('#ear-mode-select', 'progressions')
+    assert page.locator('#ear-options-pad.is-wide').count() == 1
+    page.locator('#ear-options-pad button').first.click()
+    page.select_option('#ear-mode-select', 'chords')
+    assert page.locator('#ear-context-banner').evaluate("el => el.classList.contains('fc-hidden')")
+    page.locator('#ear-options-pad button').first.click()
+    page.select_option('#ear-mode-select', 'intervals')
+    page.locator('#ear-options-pad button').first.click()
+    page.select_option('#ear-mode-select', 'degrees')
     assert_layout_and_fonts(page, f'{label}:drills_ear')
 
     page.click('#drills-sub-theory')
@@ -593,7 +625,15 @@ def main():
                     page_m.click('#th-sub-capo')
                     assert_layout_and_fonts(page_m, 'mobile_theory_capo')
                     page_m.click('#th-sub-guides')
+                    time.sleep(0.12)
                     assert_layout_and_fonts(page_m, 'mobile_theory_guides')
+                    page_m.screenshot(path=str(SCRATCH_DIR / 'mobile_dark_theory_guides.png'))
+                elif tab_id == 'drills':
+                    assert_layout_and_fonts(page_m, 'mobile_drills_fretboard')
+                    page_m.click('#drills-sub-ear')
+                    time.sleep(0.12)
+                    assert_layout_and_fonts(page_m, 'mobile_drills_ear')
+                    page_m.screenshot(path=str(SCRATCH_DIR / 'mobile_dark_drills_ear.png'))
                 else:
                     assert_layout_and_fonts(page_m, f'mobile_{tab_id}')
                     if tab_id in ('learn', 'jam'):

@@ -217,13 +217,18 @@
       { c: 0, t: 0 }
     ],
 
-    earMode: 'chords', // 'chords' | 'intervals'
+    earMode: 'degrees', // 'degrees' | 'progressions' | 'chords' | 'intervals'
     earDifficulty: 'beginner',
+    earKeyPref: '0:major',
+    earSequenceTimers: [],
     earTarget: null,
     earAnswered: false,
     earStreak: 0,
     earCorrect: 0,
     earTotal: 0,
+
+    theoryDegKey: '0:major',
+    degreeLabTimers: [],
 
     tqMode: 'key', // 'key' | 'roman'
     tqTarget: null,
@@ -263,8 +268,17 @@
     return document.getElementById(id);
   }
 
+  function clearSequenceTimers(timerList) {
+    if (!Array.isArray(timerList)) return;
+    while (timerList.length > 0) {
+      clearTimeout(timerList.pop());
+    }
+  }
+
   function stopAllClocks() {
     scheduler.stop();
+    clearSequenceTimers(state.earSequenceTimers);
+    clearSequenceTimers(state.degreeLabTimers);
     const prevMode = state.activeClockMode;
     state.activeClockMode = null;
 
@@ -465,6 +479,7 @@
       state.drillsSubMode = p.subMode === 'ear' ? 'ear' : p.subMode === 'theory' ? 'theory' : 'fretboard';
       if (p.scope) state.quizScope = p.scope;
       if (p.earMode) state.earMode = p.earMode;
+      if (p.earKeyPref) state.earKeyPref = p.earKeyPref;
       if (state.drillsSubMode === 'fretboard') nextFretboardQuizQuestion(false);
       else if (state.drillsSubMode === 'ear') nextEarQuestion(false);
       else nextTheoryQuizQuestion(false);
@@ -2131,69 +2146,331 @@
   // ---- Ear Trainer ----
   const EAR_CHORD_POOLS = {
     beginner: [
-      { id: 'Major', label: 'Major Triad', intervals: [0, 4, 7], tip: 'Bright, stable, happy triad (1 – 3 – 5).' },
-      { id: 'Minor', label: 'Minor Triad', intervals: [0, 3, 7], tip: 'Darker, wistful sound due to the lowered b3 (1 – b3 – 5).' },
-      { id: 'Dom7', label: 'Dominant 7th', intervals: [0, 4, 7, 10], tip: 'Bluesy major triad with a gritty b7 tension wanting to resolve.' }
+      { id: 'Major', label: 'Major Triad', intervals: [0, 4, 7], tip: 'Bright, stable, happy triad (1 – 3 – 5).', tipVi: 'Trưởng (1–3–5): Sáng, vui, vững chãi.' },
+      { id: 'Minor', label: 'Minor Triad', intervals: [0, 3, 7], tip: 'Darker, wistful sound due to the lowered b3 (1 – b3 – 5).', tipVi: 'Thứ (1–b3–5): Trầm lắng, buồn êm do bậc 3 giảm.' },
+      { id: 'Dom7', label: 'Dominant 7th', intervals: [0, 4, 7, 10], tip: 'Bluesy major triad with a gritty b7 tension wanting to resolve.', tipVi: 'Bảy Át (1–3–5–b7): Căng kiểu Blues, hút về chủ âm.' }
     ],
     all: [
-      { id: 'Major', label: 'Major Triad', intervals: [0, 4, 7], tip: 'Bright, stable triad (1 – 3 – 5).' },
-      { id: 'Minor', label: 'Minor Triad', intervals: [0, 3, 7], tip: 'Melancholic minor third color (1 – b3 – 5).' },
-      { id: 'Dom7', label: 'Dominant 7th', intervals: [0, 4, 7, 10], tip: 'Bluesy major 3rd + b7 tritone tension.' },
-      { id: 'Maj7', label: 'Major 7th', intervals: [0, 4, 7, 11], tip: 'Lush, dreamy jazz shimmer from the natural 7th.' },
-      { id: 'Min7', label: 'Minor 7th', intervals: [0, 3, 7, 10], tip: 'Smooth, mellow R&B/neo-soul minor chord (1 – b3 – 5 – b7).' },
-      { id: 'Sus4', label: 'Suspended 4th', intervals: [0, 5, 7], tip: 'Open, unresolved 4th hovering above the 5th.' }
+      { id: 'Major', label: 'Major Triad', intervals: [0, 4, 7], tip: 'Bright, stable triad (1 – 3 – 5).', tipVi: 'Trưởng (1–3–5): Sáng, vững chãi.' },
+      { id: 'Minor', label: 'Minor Triad', intervals: [0, 3, 7], tip: 'Melancholic minor third color (1 – b3 – 5).', tipVi: 'Thứ (1–b3–5): Sâu lắng, tự sự.' },
+      { id: 'Dom7', label: 'Dominant 7th', intervals: [0, 4, 7, 10], tip: 'Bluesy major 3rd + b7 tritone tension.', tipVi: 'Bảy Át: Căng réo rắt kiểu Blues/Bolero.' },
+      { id: 'Maj7', label: 'Major 7th', intervals: [0, 4, 7, 11], tip: 'Lush, dreamy jazz shimmer from the natural 7th.', tipVi: 'Maj7 (1–3–5–7): Bay bổng, lãng mạn.' },
+      { id: 'Min7', label: 'Minor 7th', intervals: [0, 3, 7, 10], tip: 'Smooth, mellow R&B/neo-soul minor chord (1 – b3 – 5 – b7).', tipVi: 'm7 (1–b3–5–b7): Êm mượt kiểu Acoustic/Ballad.' },
+      { id: 'Sus4', label: 'Suspended 4th', intervals: [0, 5, 7], tip: 'Open, unresolved 4th hovering above the 5th.', tipVi: 'Sus4 (1–4–5): Lơ lửng muốn giải tỏa về Trưởng.' }
     ]
   };
 
   const EAR_INTERVAL_POOLS = {
     beginner: [
-      { id: '3', label: 'Minor 3rd (3 st)', semitones: 3, tip: 'Dark step; opening of Smoke on the Water or minor chords.' },
-      { id: '4', label: 'Major 3rd (4 st)', semitones: 4, tip: 'Bright doorbell chime; opening of major chords.' },
-      { id: '7', label: 'Perfect 5th (7 st)', semitones: 7, tip: 'Hollow, heroic power-chord interval (Star Wars theme).' },
-      { id: '12', label: 'Octave (12 st)', semitones: 12, tip: 'Same note name doubled higher (Somewhere Over the Rainbow).' }
+      { id: '3', label: 'Minor 3rd (3 st)', semitones: 3, tip: 'Dark step; opening of Smoke on the Water or minor chords.', tipVi: 'Quãng 3 thứ (3 ngăn): Màu buồn nền tảng của hợp âm Thứ.' },
+      { id: '4', label: 'Major 3rd (4 st)', semitones: 4, tip: 'Bright doorbell chime; opening of major chords.', tipVi: 'Quãng 3 trưởng (4 ngăn): Tiếng chuông sáng của hợp âm Trưởng.' },
+      { id: '7', label: 'Perfect 5th (7 st)', semitones: 7, tip: 'Hollow, heroic power-chord interval (Star Wars theme).', tipVi: 'Quãng 5 đúng (7 ngăn): Rỗng, mạnh kiểu Power Chord.' },
+      { id: '12', label: 'Octave (12 st)', semitones: 12, tip: 'Same note name doubled higher (Somewhere Over the Rainbow).', tipVi: 'Quãng 8 (12 ngăn): Cùng tên nốt nhân đôi cao độ.' }
     ],
     all: [
-      { id: '2', label: 'Major 2nd (2 st)', semitones: 2, tip: 'Whole-step scale movement (Happy Birthday start).' },
-      { id: '3', label: 'Minor 3rd (3 st)', semitones: 3, tip: 'Sad/dark minor chord foundation.' },
-      { id: '4', label: 'Major 3rd (4 st)', semitones: 4, tip: 'Happy/bright major chord foundation.' },
-      { id: '5', label: 'Perfect 4th (5 st)', semitones: 5, tip: 'Here Comes the Bride / Amazing Grace leap.' },
-      { id: '7', label: 'Perfect 5th (7 st)', semitones: 7, tip: 'Power chord & Star Wars main theme leap.' },
-      { id: '10', label: 'Minor 7th (10 st)', semitones: 10, tip: 'Bluesy wide leap below the octave.' },
-      { id: '12', label: 'Octave (12 st)', semitones: 12, tip: 'Identical pitch class one register higher.' }
+      { id: '2', label: 'Major 2nd (2 st)', semitones: 2, tip: 'Whole-step scale movement (Happy Birthday start).', tipVi: 'Quãng 2 trưởng (2 ngăn): Bước nhảy 1 cung.' },
+      { id: '3', label: 'Minor 3rd (3 st)', semitones: 3, tip: 'Sad/dark minor chord foundation.', tipVi: 'Quãng 3 thứ (3 ngăn): Nền hợp âm Thứ.' },
+      { id: '4', label: 'Major 3rd (4 st)', semitones: 4, tip: 'Happy/bright major chord foundation.', tipVi: 'Quãng 3 trưởng (4 ngăn): Nền hợp âm Trưởng.' },
+      { id: '5', label: 'Perfect 4th (5 st)', semitones: 5, tip: 'Here Comes the Bride / Amazing Grace leap.', tipVi: 'Quãng 4 đúng (5 ngăn): Mở sáng, bước từ I lên IV.' },
+      { id: '7', label: 'Perfect 5th (7 st)', semitones: 7, tip: 'Power chord & Star Wars main theme leap.', tipVi: 'Quãng 5 đúng (7 ngăn): Bước từ I lên V.' },
+      { id: '10', label: 'Minor 7th (10 st)', semitones: 10, tip: 'Bluesy wide leap below the octave.', tipVi: 'Quãng 7 thứ (10 ngăn): Quãng rộng màu Blues/Dom7.' },
+      { id: '12', label: 'Octave (12 st)', semitones: 12, tip: 'Identical pitch class one register higher.', tipVi: 'Quãng 8 (12 ngăn): Cùng nốt ở quãng cao hơn.' }
     ]
   };
 
-  function nextEarQuestion(autoPlay) {
-    const pool =
-      state.earMode === 'intervals'
-        ? EAR_INTERVAL_POOLS[state.earDifficulty]
-        : EAR_CHORD_POOLS[state.earDifficulty];
-    const item = pool[Math.floor(Math.random() * pool.length)];
-    const rootMidi = 48 + Math.floor(Math.random() * 10); // C3..A3 guitar mid-register
-    state.earTarget = {
-      item,
-      rootMidi,
-      rootName: Data.midiToNoteName(rootMidi).note
+  const EAR_PROG_POOLS = {
+    major: {
+      beginner: [
+        { id: 'prog_pop', romans: ['I', 'V', 'vi', 'IV'], labelVi: 'I – V – vi – IV (Pop Quốc Dân)', labelEn: 'I – V – vi – IV (Axis Pop)', tipVi: 'Sáng (I) → căng lên V → rớt trầm êm về vi → mở thoáng sang IV.', tipEn: 'Bright I → driving V → emotional drop to vi → warm lift on IV.' },
+        { id: 'prog_50s', romans: ['I', 'vi', 'IV', 'V'], labelVi: 'I – vi – IV – V (Ballad Cổ Điển)', labelEn: 'I – vi – IV – V (50s Ballad)', tipVi: 'Từ I lùi ngay 3 ngăn xuống thứ song song vi rồi đi lên IV → V.', tipEn: 'Drops right away from I to relative minor vi (-3 frets), then IV → V.' },
+        { id: 'prog_cadence', romans: ['I', 'IV', 'V', 'I'], labelVi: 'I – IV – V – I (3 Trưởng Chốt Chủ)', labelEn: 'I – IV – V – I (Core Cadence)', tipVi: 'Cả 4 ô đều hợp âm Trưởng sáng: I mở ra IV, lên cao trào V rồi về I.', tipEn: 'All bright Major chords: I lifts to IV, peaks on V, resolves home to I.' },
+        { id: 'prog_folk', romans: ['I', 'IV', 'vi', 'V'], labelVi: 'I – IV – vi – V (Acoustic Mộc)', labelEn: 'I – IV – vi – V (Acoustic Lift)', tipVi: 'Mở lên IV ở ô 2 trước khi trầm xuống vi rồi hút về V.', tipEn: 'Opens warmly on IV in bar 2 before turning onto vi → V.' }
+      ],
+      all: [
+        { id: 'prog_pop', romans: ['I', 'V', 'vi', 'IV'], labelVi: 'I – V – vi – IV (Pop Quốc Dân)', labelEn: 'I – V – vi – IV (Axis Pop)', tipVi: 'Sáng (I) → căng lên V → rớt trầm êm về vi → mở thoáng sang IV.', tipEn: 'Bright I → driving V → emotional drop to vi → warm lift on IV.' },
+        { id: 'prog_50s', romans: ['I', 'vi', 'IV', 'V'], labelVi: 'I – vi – IV – V (Ballad Cổ Điển)', labelEn: 'I – vi – IV – V (50s Ballad)', tipVi: 'Từ I lùi ngay 3 ngăn xuống thứ song song vi rồi đi lên IV → V.', tipEn: 'Drops right away from I to relative minor vi (-3 frets), then IV → V.' },
+        { id: 'prog_cadence', romans: ['I', 'IV', 'V', 'I'], labelVi: 'I – IV – V – I (3 Trưởng Chốt Chủ)', labelEn: 'I – IV – V – I (Core Cadence)', tipVi: 'Cả 4 ô đều hợp âm Trưởng sáng: I mở ra IV, lên cao trào V rồi về I.', tipEn: 'All bright Major chords: I lifts to IV, peaks on V, resolves home to I.' },
+        { id: 'prog_folk', romans: ['I', 'IV', 'vi', 'V'], labelVi: 'I – IV – vi – V (Acoustic Mộc)', labelEn: 'I – IV – vi – V (Acoustic Lift)', tipVi: 'Mở lên IV ở ô 2 trước khi trầm xuống vi rồi hút về V.', tipEn: 'Opens warmly on IV in bar 2 before turning onto vi → V.' },
+        { id: 'prog_turnaround', romans: ['I', 'ii', 'V', 'I'], labelVi: 'I – ii – V – I (Chuyển Tiếp Êm)', labelEn: 'I – ii – V – I (Smooth Turnaround)', tipVi: 'Bậc ii thứ (+2 ngăn) lấy đà rất mượt vào V trước khi về I.', tipEn: 'Pre-dominant ii steps smoothly into V before resolving home to I.' },
+        { id: 'prog_climb', romans: ['I', 'iii', 'IV', 'V'], labelVi: 'I – iii – IV – V (Đi Qua Bậc iii)', labelEn: 'I – iii – IV – V (Rising Lift)', tipVi: 'Đi qua bậc iii mơ màng (giữa I và IV) rồi bùng lên IV → V.', tipEn: 'Steps gently through floating iii before rising into IV → V.' },
+        { id: 'prog_canon', romans: ['I', 'V', 'vi', 'iii'], labelVi: 'I – V – vi – iii (Nửa Đầu Canon)', labelEn: 'I – V – vi – iii (Canon Walkdown)', tipVi: 'Nửa đầu Canon với bass bước xuống quen thuộc qua V → vi → iii.', tipEn: 'Opening half of Canon descending steadily through V → vi → iii.' },
+        { id: 'prog_subdom', romans: ['I', 'IV', 'ii', 'V'], labelVi: 'I – IV – ii – V (Ballad Giàu Màu)', labelEn: 'I – IV – ii – V (Extended Ballad)', tipVi: 'Đổi màu từ IV Trưởng sang ii Thứ cùng nhóm Hạ át trước khi sang V.', tipEn: 'Shifts color from warm IV into minor ii pre-dominant before V.' }
+      ]
+    },
+    minor: {
+      beginner: [
+        { id: 'prog_m_pop', romans: ['i', 'VI', 'III', 'VII'], labelVi: 'i – VI – III – VII (Ballad Hiện Đại)', labelEn: 'i – VI – III – VII (Modern Minor)', tipVi: 'Sáng bừng lên hai hợp âm Trưởng giữa (VI – III) rồi qua VII.', tipEn: 'Brightens across Major VI – III in the middle before driving through VII.' },
+        { id: 'prog_m_bolero', romans: ['i', 'iv', 'V7', 'i'], labelVi: 'i – iv – V7 – i (Bolero Truyền Thống)', labelEn: 'i – iv – V7 – i (Classic Bolero)', tipVi: 'Xuống iv trầm sâu, kéo căng bằng hợp âm Bảy V7 rồi dứt về i.', tipEn: 'Sorrowful subdominant iv into dramatic harmonic V7 resolving to i.' },
+        { id: 'prog_m_andalusian', romans: ['i', 'VII', 'VI', 'V7'], labelVi: 'i – VII – VI – V7 (Bass Đi Xuống)', labelEn: 'i – VII – VI – V7 (Descending Bass)', tipVi: 'Nghe nốt bass bước xuống từng nấc (i → VII → VI → V7).', tipEn: 'Distinctive descending bassline stepping down into urgent V7.' },
+        { id: 'prog_m_slow', romans: ['i', 'iv', 'VI', 'V7'], labelVi: 'i – iv – VI – V7 (Slow Rock Thứ)', labelEn: 'i – iv – VI – V7 (Slow Rock Minor)', tipVi: 'Từ iv trầm mở sáng nhẹ sang VI trước khi dồn lực ở V7.', tipEn: 'Moves from deep iv to bright VI before building V7 tension.' }
+      ],
+      all: [
+        { id: 'prog_m_pop', romans: ['i', 'VI', 'III', 'VII'], labelVi: 'i – VI – III – VII (Ballad Hiện Đại)', labelEn: 'i – VI – III – VII (Modern Minor)', tipVi: 'Sáng bừng lên hai hợp âm Trưởng giữa (VI – III) rồi qua VII.', tipEn: 'Brightens across Major VI – III in the middle before driving through VII.' },
+        { id: 'prog_m_bolero', romans: ['i', 'iv', 'V7', 'i'], labelVi: 'i – iv – V7 – i (Bolero Truyền Thống)', labelEn: 'i – iv – V7 – i (Classic Bolero)', tipVi: 'Xuống iv trầm sâu, kéo căng bằng hợp âm Bảy V7 rồi dứt về i.', tipEn: 'Sorrowful subdominant iv into dramatic harmonic V7 resolving to i.' },
+        { id: 'prog_m_andalusian', romans: ['i', 'VII', 'VI', 'V7'], labelVi: 'i – VII – VI – V7 (Bass Đi Xuống)', labelEn: 'i – VII – VI – V7 (Descending Bass)', tipVi: 'Nghe nốt bass bước xuống từng nấc (i → VII → VI → V7).', tipEn: 'Distinctive descending bassline stepping down into urgent V7.' },
+        { id: 'prog_m_slow', romans: ['i', 'iv', 'VI', 'V7'], labelVi: 'i – iv – VI – V7 (Slow Rock Thứ)', labelEn: 'i – iv – VI – V7 (Slow Rock Minor)', tipVi: 'Từ iv trầm mở sáng nhẹ sang VI trước khi dồn lực ở V7.', tipEn: 'Moves from deep iv to bright VI before building V7 tension.' },
+        { id: 'prog_m_alt', romans: ['i', 'VI', 'iv', 'V7'], labelVi: 'i – VI – iv – V7 (Trữ Tình Sâu Lắng)', labelEn: 'i – VI – iv – V7 (Deep Ballad Turn)', tipVi: 'Mở sáng nhẹ sang VI rồi trở lại iv trầm sâu trước V7.', tipEn: 'Lifts briefly onto VI before dipping back into iv → V7.' },
+        { id: 'prog_m_folk', romans: ['i', 'III', 'VII', 'iv'], labelVi: 'i – III – VII – iv (Folk Thứ)', labelEn: 'i – III – VII – iv (Minor Folk Loop)', tipVi: 'Nhảy thẳng lên Trưởng Song Song III, qua VII rồi lùi về iv.', tipEn: 'Jumps early to Relative Major III, steps through VII to iv.' }
+      ]
+    }
+  };
+
+  function parseEarKeyPref(pref) {
+    if (!pref || pref === 'random') {
+      const roots = [0, 7, 2, 9, 5];
+      return {
+        rootPc: roots[Math.floor(Math.random() * roots.length)],
+        mode: 'major'
+      };
+    }
+    const parts = String(pref).split(':');
+    return {
+      rootPc: Number(parts[0]) || 0,
+      mode: parts[1] === 'minor' ? 'minor' : 'major'
     };
+  }
+
+  function romanToSymbolInDia(roman, dia) {
+    if (!dia) return 'C';
+    if (roman === 'V7' && dia.harmonicV7) return dia.harmonicV7.symbol;
+    const found = dia.chords.find((c) => c.roman === roman);
+    return found ? found.symbol : dia.chords[0].symbol;
+  }
+
+  function playChordSequenceWithTimers(chordSymbols, timerList, opts) {
+    const options = opts || {};
+    clearSequenceTimers(timerList);
+    const ctx = audio.ensureContext();
+    const tuning = Data.TUNINGS[state.tuningId];
+    const stepMs = options.stepMs || 820;
+    const gain = options.gain || 0.68;
+
+    chordSymbols.forEach((sym, idx) => {
+      const delay = idx * stepMs + (options.extraGapBeforeLastMs && idx === chordSymbols.length - 1 ? options.extraGapBeforeLastMs : 0);
+      const tId = setTimeout(() => {
+        if (audio.muted) return;
+        const ch = Data.resolveChordForSymbol(sym);
+        const v = ch.voicings[0];
+        if (options.bassOnly) {
+          audio.dampAll(ctx ? ctx.currentTime : undefined, 0.035);
+          audio.strumChord(v.frets, tuning.midi, {
+            direction: 'bass',
+            gain: gain * 1.05,
+            duration: 1.5,
+            dampPrevious: false
+          });
+        } else if (options.bassFirst) {
+          const nowT = ctx ? ctx.currentTime : 0;
+          audio.dampAll(nowT, 0.035);
+          audio.strumChord(v.frets, tuning.midi, {
+            time: nowT,
+            direction: 'bass',
+            gain: gain * 0.95,
+            duration: 1.2,
+            dampPrevious: false
+          });
+          audio.strumChord(v.frets, tuning.midi, {
+            time: nowT + 0.28,
+            direction: 'down',
+            gain,
+            duration: 1.6,
+            dampPrevious: false
+          });
+        } else {
+          audio.strumChord(v.frets, tuning.midi, {
+            direction: 'down',
+            gain,
+            duration: 1.8,
+            dampPrevious: true
+          });
+        }
+        if (typeof options.onStep === 'function') options.onStep(idx, sym);
+      }, delay);
+      timerList.push(tId);
+    });
+
+    if (typeof options.onDone === 'function') {
+      const totalDelay =
+        (chordSymbols.length - 1) * stepMs +
+        (options.extraGapBeforeLastMs || 0) +
+        stepMs;
+      const doneId = setTimeout(() => options.onDone(), totalDelay);
+      timerList.push(doneId);
+    }
+  }
+
+  function highlightEarSlot(idx) {
+    const slotsEl = $('ear-context-slots');
+    if (!slotsEl) return;
+    slotsEl.querySelectorAll('[data-ear-slot]').forEach((el) => {
+      el.classList.toggle('is-active', Number(el.getAttribute('data-ear-slot')) === idx);
+    });
+  }
+
+  function nextEarQuestion(autoPlay) {
+    clearSequenceTimers(state.earSequenceTimers);
     state.earAnswered = false;
+
+    if (state.earMode === 'degrees') {
+      const { rootPc, mode } = parseEarKeyPref(state.earKeyPref);
+      const dia = Data.getKeyDiatonicChords(rootPc, mode);
+      const profiles = Data.DEGREE_EAR_PROFILES[mode];
+      const allowedBeginner = mode === 'minor' ? new Set(['i', 'iv', 'V7', 'VI']) : new Set(['I', 'IV', 'V', 'vi']);
+      const pool = state.earDifficulty === 'beginner'
+        ? profiles.filter((p) => allowedBeginner.has(p.roman))
+        : profiles;
+
+      const prevRoman = state.earTarget && state.earTarget.mode === 'degrees' ? state.earTarget.targetProfile.roman : null;
+      const nonRepeat = pool.filter((p) => p.roman !== prevRoman);
+      const pickPool = nonRepeat.length > 0 ? nonRepeat : pool;
+      const targetProfile = pickPool[Math.floor(Math.random() * pickPool.length)];
+      const tonicSym = dia.chords[0].symbol;
+      const targetSym = romanToSymbolInDia(targetProfile.roman, dia);
+
+      state.earTarget = {
+        mode: 'degrees',
+        keyInfo: { rootPc, mode, preferFlats: dia.preferFlats, tonicRoman: mode === 'minor' ? 'i' : 'I' },
+        dia,
+        tonicSym,
+        targetProfile,
+        targetSym,
+        correctId: targetProfile.roman,
+        pool
+      };
+    } else if (state.earMode === 'progressions') {
+      const { rootPc, mode } = parseEarKeyPref(state.earKeyPref);
+      const dia = Data.getKeyDiatonicChords(rootPc, mode);
+      const bank = EAR_PROG_POOLS[mode][state.earDifficulty] || EAR_PROG_POOLS[mode].beginner;
+      const prevId = state.earTarget && state.earTarget.mode === 'progressions' ? state.earTarget.targetProg.id : null;
+      const nonRepeat = bank.filter((p) => p.id !== prevId);
+      const targetProg = (nonRepeat.length > 0 ? nonRepeat : bank)[Math.floor(Math.random() * (nonRepeat.length > 0 ? nonRepeat.length : bank.length))];
+      const distractors = bank
+        .filter((p) => p.id !== targetProg.id)
+        .map((o) => ({ o, r: Math.random() }))
+        .sort((a, b) => a.r - b.r)
+        .slice(0, 3)
+        .map((x) => x.o);
+      const options = [targetProg, ...distractors]
+        .map((o) => ({ o, r: Math.random() }))
+        .sort((a, b) => a.r - b.r)
+        .map((x) => x.o);
+      const targetChords = targetProg.romans.map((rom) => romanToSymbolInDia(rom, dia));
+
+      state.earTarget = {
+        mode: 'progressions',
+        keyInfo: { rootPc, mode, preferFlats: dia.preferFlats, tonicRoman: mode === 'minor' ? 'i' : 'I' },
+        dia,
+        tonicSym: dia.chords[0].symbol,
+        targetProg,
+        targetChords,
+        correctId: targetProg.id,
+        options
+      };
+    } else {
+      const pool =
+        state.earMode === 'intervals'
+          ? EAR_INTERVAL_POOLS[state.earDifficulty]
+          : EAR_CHORD_POOLS[state.earDifficulty];
+      const item = pool[Math.floor(Math.random() * pool.length)];
+      const rootMidi = 48 + Math.floor(Math.random() * 10); // C3..A3 guitar mid-register
+      state.earTarget = {
+        mode: state.earMode,
+        item,
+        rootMidi,
+        rootName: Data.midiToNoteName(rootMidi).note,
+        correctId: item.id
+      };
+    }
+
     if (autoPlay) playEarPrompt('primary');
     renderDrillsTab();
   }
 
   function playEarPrompt(style) {
     if (!state.earTarget) return;
+    const isVi = state.lang === 'vi';
     const ctx = audio.ensureContext();
     const now = ctx ? ctx.currentTime : 0;
-    const { item, rootMidi } = state.earTarget;
 
+    if (state.earTarget.mode === 'degrees') {
+      const t = state.earTarget;
+      if (style === 'hint') {
+        playChordSequenceWithTimers([t.tonicSym, t.targetSym], state.earSequenceTimers, {
+          stepMs: 760,
+          bassOnly: true,
+          onStep: (idx) => highlightEarSlot(idx),
+          onDone: () => highlightEarSlot(-1)
+        });
+        const fb = $('ear-feedback');
+        if (fb && !state.earAnswered) {
+          const hintLabel = isVi ? 'Gợi ý nốt Bass:' : 'Bass hint:';
+          const qHint = isVi
+            ? (t.targetProfile.quality === 'Minor' ? 'Hợp âm màu Trầm (Thứ)' : t.targetProfile.quality === 'Dom7' ? 'Hợp âm Bảy Át (căng)' : 'Hợp âm màu Sáng (Trưởng)')
+            : `${t.targetProfile.quality} color`;
+          fb.textContent = `${hintLabel} ${isVi ? t.targetProfile.bassStepVi : t.targetProfile.bassStepEn} · ${qHint}.`;
+          fb.className = 'fc-badge fc-badge-warning';
+        }
+      } else if (style === 'secondary') {
+        const anchorDom = t.keyInfo.mode === 'minor' ? romanToSymbolInDia('V7', t.dia) : romanToSymbolInDia('V', t.dia);
+        playChordSequenceWithTimers([t.tonicSym, anchorDom, t.tonicSym, t.targetSym], state.earSequenceTimers, {
+          stepMs: 620,
+          extraGapBeforeLastMs: 260,
+          onStep: (idx) => {
+            if (idx < 3) highlightEarSlot(0);
+            else highlightEarSlot(1);
+          },
+          onDone: () => highlightEarSlot(-1)
+        });
+      } else {
+        playChordSequenceWithTimers([t.tonicSym, t.targetSym], state.earSequenceTimers, {
+          stepMs: 880,
+          onStep: (idx) => highlightEarSlot(idx),
+          onDone: () => highlightEarSlot(-1)
+        });
+      }
+      return;
+    }
+
+    if (state.earTarget.mode === 'progressions') {
+      const t = state.earTarget;
+      if (style === 'hint') {
+        playChordSequenceWithTimers(t.targetChords, state.earSequenceTimers, {
+          stepMs: 700,
+          bassOnly: true,
+          onStep: (idx) => highlightEarSlot(idx),
+          onDone: () => highlightEarSlot(-1)
+        });
+        const fb = $('ear-feedback');
+        if (fb && !state.earAnswered) {
+          fb.textContent = isVi
+            ? 'Đang phát riêng 4 nốt Bass đi theo từng ô nhịp — hãy nghe chiều lên/xuống của nốt trầm!'
+            : 'Playing the 4 lowest bass notes only — track whether each step rises or falls!';
+          fb.className = 'fc-badge fc-badge-warning';
+        }
+      } else if (style === 'secondary') {
+        playChordSequenceWithTimers(t.targetChords, state.earSequenceTimers, {
+          stepMs: 1120,
+          bassFirst: true,
+          onStep: (idx) => highlightEarSlot(idx),
+          onDone: () => highlightEarSlot(-1)
+        });
+      } else {
+        playChordSequenceWithTimers(t.targetChords, state.earSequenceTimers, {
+          stepMs: 860,
+          onStep: (idx) => highlightEarSlot(idx),
+          onDone: () => highlightEarSlot(-1)
+        });
+      }
+      return;
+    }
+
+    const { item, rootMidi } = state.earTarget;
     if (state.earMode === 'intervals') {
       const topMidi = rootMidi + item.semitones;
       if (style === 'secondary') {
-        // Harmonic together
         audio.pluckNote(rootMidi, { time: now, gain: 0.65 });
         audio.pluckNote(topMidi, { time: now + 0.015, gain: 0.65 });
       } else {
-        // Melodic one after another
         audio.pluckNote(rootMidi, { time: now, gain: 0.72 });
         audio.pluckNote(topMidi, { time: now + 0.48, gain: 0.72 });
       }
@@ -2212,7 +2489,8 @@
     const isVi = state.lang === 'vi';
     state.earAnswered = true;
     state.earTotal += 1;
-    const isCorrect = choiceId === state.earTarget.item.id;
+    const correctId = state.earTarget.correctId;
+    const isCorrect = choiceId === correctId;
     if (isCorrect) {
       state.earCorrect += 1;
       state.earStreak += 1;
@@ -2223,10 +2501,37 @@
 
     const fb = $('ear-feedback');
     if (fb) {
-      fb.textContent = isCorrect
-        ? `${isVi ? 'Chính xác!' : 'Correct!'} ${state.earTarget.rootName} ${state.earTarget.item.label} — ${state.earTarget.item.tip}`
-        : `${isVi ? 'Đáp án đúng:' : 'It was'} ${state.earTarget.rootName} ${state.earTarget.item.label} — ${state.earTarget.item.tip}`;
+      if (state.earTarget.mode === 'degrees') {
+        const p = state.earTarget.targetProfile;
+        const header = `${p.roman} (${state.earTarget.targetSym} · ${isVi ? p.qualityVi : p.qualityEn})`;
+        const explain = `${isVi ? p.feelVi : p.feelEn} ${isVi ? p.bassStepVi : p.bassStepEn}`;
+        fb.textContent = isCorrect
+          ? `${isVi ? 'Chính xác!' : 'Correct!'} ${header} — ${explain}`
+          : `${isVi ? 'Đáp án đúng:' : 'It was'} ${header} — ${explain}`;
+      } else if (state.earTarget.mode === 'progressions') {
+        const prog = state.earTarget.targetProg;
+        const chordStr = state.earTarget.targetChords.join(' – ');
+        const progName = isVi ? prog.labelVi : prog.labelEn;
+        const tip = isVi ? prog.tipVi : prog.tipEn;
+        fb.textContent = isCorrect
+          ? `${isVi ? 'Chính xác!' : 'Correct!'} ${progName} (${chordStr}) — ${tip}`
+          : `${isVi ? 'Đáp án đúng:' : 'It was'} ${progName} (${chordStr}) — ${tip}`;
+      } else {
+        const tip = isVi && state.earTarget.item.tipVi ? state.earTarget.item.tipVi : state.earTarget.item.tip;
+        fb.textContent = isCorrect
+          ? `${isVi ? 'Chính xác!' : 'Correct!'} ${state.earTarget.rootName} ${state.earTarget.item.label} — ${tip}`
+          : `${isVi ? 'Đáp án đúng:' : 'It was'} ${state.earTarget.rootName} ${state.earTarget.item.label} — ${tip}`;
+      }
       fb.className = `fc-badge ${isCorrect ? 'fc-badge-success' : 'fc-badge-error'}`;
+    }
+
+    renderEarContextBanner();
+    const pad = $('ear-options-pad');
+    if (pad) {
+      pad.querySelectorAll('button').forEach((b) => {
+        if (b.id === `ear-opt-${correctId}`) b.classList.add('fc-btn-success');
+        else if (b.id === `ear-opt-${choiceId}` && !isCorrect) b.classList.add('is-selected');
+      });
     }
 
     const stEl = $('ear-streak');
@@ -2434,6 +2739,88 @@
     }
   }
 
+  function renderEarContextBanner() {
+    const isVi = state.lang === 'vi';
+    const keyWrap = $('ear-key-wrap');
+    const keySel = $('ear-key-select');
+    const banner = $('ear-context-banner');
+    const hintBtn = $('ear-hint-btn');
+    const showHarmonic = state.earMode === 'degrees' || state.earMode === 'progressions';
+
+    if (keyWrap) keyWrap.classList.toggle('fc-hidden', !showHarmonic);
+    if (keySel) keySel.value = state.earKeyPref;
+    if (hintBtn) hintBtn.classList.toggle('fc-hidden', !showHarmonic);
+    if (banner) banner.classList.toggle('fc-hidden', !showHarmonic);
+
+    if (!showHarmonic || !state.earTarget || state.earTarget.mode !== state.earMode) return;
+    const target = state.earTarget;
+    const titleEl = $('ear-context-title');
+    const tipEl = $('ear-context-tip');
+    const slotsEl = $('ear-context-slots');
+    if (titleEl) {
+      titleEl.textContent = `${isVi ? 'Tone chủ' : 'Tonic Key'}: ${formatKeyName(
+        target.keyInfo.rootPc,
+        target.keyInfo.mode,
+        target.keyInfo.preferFlats
+      )}`;
+    }
+    if (tipEl) {
+      tipEl.textContent =
+        state.earMode === 'degrees'
+          ? `${isVi ? 'Nghe từ Chủ âm' : 'Starts from Tonic'} ${target.tonicSym} → ${isVi ? 'đoán bậc kế tiếp' : 'identify the next degree'}`
+          : isVi
+            ? 'Nghe đủ 4 ô nhịp rồi chọn vòng bậc La Mã tương ứng'
+            : 'Hear the 4-bar chord loop and match its Roman numerals';
+    }
+    if (!slotsEl) return;
+    slotsEl.innerHTML = '';
+
+    const items =
+      state.earMode === 'degrees'
+        ? [
+            { label: target.keyInfo.tonicRoman, sub: target.tonicSym, revealed: true },
+            { label: state.earAnswered ? target.targetProfile.roman : '?', sub: state.earAnswered ? target.targetSym : (isVi ? 'Bậc cần tìm' : 'Mystery'), revealed: state.earAnswered }
+          ]
+        : target.targetProg.romans.map((rom, idx) => {
+            const rev = state.earAnswered || (idx === 0 && (rom === 'I' || rom === 'i'));
+            return {
+              label: rev ? rom : '?',
+              sub: rev ? target.targetChords[idx] : `#${idx + 1}`,
+              revealed: rev
+            };
+          });
+
+    items.forEach((slot, idx) => {
+      if (idx > 0) {
+        const arr = document.createElement('span');
+        arr.className = 'fc-muted';
+        arr.style.fontWeight = '700';
+        arr.style.alignSelf = 'center';
+        arr.textContent = '→';
+        slotsEl.appendChild(arr);
+      }
+      const box = document.createElement('div');
+      box.className = 'fc-deg-step-pill';
+      box.setAttribute('data-ear-slot', String(idx));
+      if (!slot.revealed) {
+        box.style.borderStyle = 'dashed';
+        box.style.color = 'var(--primary)';
+      } else if (state.earAnswered && idx === items.length - 1) {
+        box.style.borderColor = 'var(--success)';
+      }
+      const top = document.createElement('span');
+      top.textContent = slot.label;
+      const sub = document.createElement('span');
+      sub.className = 'fc-muted fc-mono';
+      sub.style.fontSize = '12px';
+      sub.style.fontWeight = '600';
+      sub.textContent = slot.sub;
+      box.appendChild(top);
+      box.appendChild(sub);
+      slotsEl.appendChild(box);
+    });
+  }
+
   function renderDrillsTab() {
     const isVi = state.lang === 'vi';
     const mode = state.drillsSubMode;
@@ -2477,7 +2864,10 @@
         });
       }
     } else if (mode === 'ear') {
-      if (!state.earTarget) nextEarQuestion(false);
+      if (!state.earTarget || state.earTarget.mode !== state.earMode) {
+        nextEarQuestion(false);
+        return;
+      }
       const modeSel = $('ear-mode-select');
       const diffSel = $('ear-diff-select');
       if (modeSel) modeSel.value = state.earMode;
@@ -2485,8 +2875,21 @@
 
       const pBtn = $('ear-play-primary-btn');
       const sBtn = $('ear-play-secondary-btn');
-      if (pBtn) pBtn.textContent = state.earMode === 'intervals' ? t('earPlayMelodic') : t('earPlayStrum');
-      if (sBtn) sBtn.textContent = state.earMode === 'intervals' ? t('earPlayHarmonic') : t('earPlayArp');
+      if (state.earMode === 'degrees') {
+        if (pBtn) pBtn.textContent = t('earPlayTonicTarget');
+        if (sBtn) sBtn.textContent = t('earPlayCadenceTarget');
+      } else if (state.earMode === 'progressions') {
+        if (pBtn) pBtn.textContent = t('earPlayProg');
+        if (sBtn) sBtn.textContent = t('earPlayProgBass');
+      } else if (state.earMode === 'intervals') {
+        if (pBtn) pBtn.textContent = t('earPlayMelodic');
+        if (sBtn) sBtn.textContent = t('earPlayHarmonic');
+      } else {
+        if (pBtn) pBtn.textContent = t('earPlayStrum');
+        if (sBtn) sBtn.textContent = t('earPlayArp');
+      }
+
+      renderEarContextBanner();
 
       const stEl = $('ear-streak');
       const accEl = $('ear-accuracy');
@@ -2498,24 +2901,54 @@
 
       const fb = $('ear-feedback');
       if (fb && !state.earAnswered) {
-        fb.textContent = isVi
-          ? 'Bấm nút Nghe bên trên rồi chọn đúng tính chất hợp âm / quãng.'
-          : 'Press Play to hear the target, then choose the matching sound.';
+        if (state.earMode === 'degrees') {
+          fb.textContent = isVi
+            ? 'Bấm "Nghe Tone Chủ → Hợp Âm Đố", chú ý màu Sáng/Trầm và nốt Bass rồi chọn bậc.'
+            : 'Click Play Tonic → Mystery Chord, feel the Bright/Dark shift and bass step, then pick the degree.';
+        } else if (state.earMode === 'progressions') {
+          fb.textContent = isVi
+            ? 'Nghe trọn 4 hợp âm (có thể bấm Gợi Ý Nốt Bass) rồi chọn đúng vòng La Mã.'
+            : 'Listen to the 4-bar chord loop (use Bass Hint if needed) and choose the Roman progression.';
+        } else {
+          fb.textContent = isVi
+            ? 'Bấm nút Nghe bên trên rồi chọn đúng tính chất hợp âm / quãng.'
+            : 'Press Play to hear the target, then choose the matching sound.';
+        }
         fb.className = 'fc-badge';
       }
 
-      const pool =
-        state.earMode === 'intervals'
-          ? EAR_INTERVAL_POOLS[state.earDifficulty]
-          : EAR_CHORD_POOLS[state.earDifficulty];
       const pad = $('ear-options-pad');
       if (pad) {
         pad.innerHTML = '';
-        pool.forEach((item) => {
+        pad.classList.toggle('is-wide', state.earMode === 'progressions');
+
+        let options = [];
+        if (state.earMode === 'degrees') {
+          options = state.earTarget.pool.map((p) => {
+            const sym = romanToSymbolInDia(p.roman, state.earTarget.dia);
+            const qTag = p.quality === 'Minor' ? (isVi ? 'Thứ' : 'min') : p.quality === 'Dom7' ? '7' : isVi ? 'Trưởng' : 'Maj';
+            return { id: p.roman, label: `${p.roman} · ${sym} (${qTag})` };
+          });
+        } else if (state.earMode === 'progressions') {
+          options = state.earTarget.options.map((prog) => ({
+            id: prog.id,
+            label: isVi ? prog.labelVi : prog.labelEn
+          }));
+        } else {
+          options =
+            state.earMode === 'intervals'
+              ? EAR_INTERVAL_POOLS[state.earDifficulty]
+              : EAR_CHORD_POOLS[state.earDifficulty];
+        }
+
+        options.forEach((item) => {
           const b = document.createElement('button');
           b.type = 'button';
           b.id = `ear-opt-${item.id}`;
           b.className = 'fc-btn';
+          if (state.earAnswered && item.id === state.earTarget.correctId) {
+            b.classList.add('fc-btn-success');
+          }
           b.textContent = item.label;
           b.addEventListener('click', () => submitEarAnswer(item.id));
           pad.appendChild(b);
@@ -4446,7 +4879,125 @@
     }
   }
 
+  function highlightDegreeLabCard(activeIdx) {
+    const grid = $('th-deg-cards-grid');
+    if (!grid) return;
+    grid.querySelectorAll('.fc-deg-card').forEach((card, idx) => {
+      card.classList.toggle('is-playing', idx === activeIdx);
+    });
+  }
+
+  function renderTheoryDegreeLab() {
+    const isVi = state.lang === 'vi';
+    const sel = $('th-deg-key-select');
+    if (sel) sel.value = state.theoryDegKey;
+
+    const { rootPc, mode } = parseEarKeyPref(state.theoryDegKey);
+    const dia = Data.getKeyDiatonicChords(rootPc, mode);
+    const tonicSym = dia.chords[0].symbol;
+    const tonicRoman = mode === 'minor' ? 'i' : 'I';
+
+    const cadBtn = $('th-deg-cadence-btn');
+    if (cadBtn) {
+      cadBtn.textContent = mode === 'minor'
+        ? (isVi ? `Nghe Chuẩn Chủ Âm (${tonicSym}–${romanToSymbolInDia('iv', dia)}–${romanToSymbolInDia('V7', dia)}–${tonicSym})` : 'Play Key Anchor (i–iv–V7–i)')
+        : (isVi ? `Nghe Chuẩn Chủ Âm (${tonicSym}–${romanToSymbolInDia('IV', dia)}–${romanToSymbolInDia('V', dia)}–${tonicSym})` : 'Play Key Anchor (I–IV–V–I)');
+    }
+
+    const grid = $('th-deg-cards-grid');
+    if (!grid || !Data.DEGREE_EAR_PROFILES) return;
+    grid.innerHTML = '';
+
+    const profiles = Data.DEGREE_EAR_PROFILES[mode] || Data.DEGREE_EAR_PROFILES.major;
+    profiles.forEach((p, idx) => {
+      const chordSym = romanToSymbolInDia(p.roman, dia);
+      const card = document.createElement('div');
+      card.id = `th-deg-card-${idx}`;
+      card.className = 'fc-deg-card';
+
+      const body = document.createElement('div');
+      body.style.display = 'flex';
+      body.style.flexDirection = 'column';
+      body.style.gap = '6px';
+
+      const hdr = document.createElement('div');
+      hdr.className = 'fc-flex-between';
+      const title = document.createElement('strong');
+      title.style.fontSize = '17px';
+      title.style.color = 'var(--primary)';
+      title.textContent = `${p.roman} · ${chordSym}`;
+
+      const qBadge = document.createElement('span');
+      qBadge.className = `fc-badge ${getFnBadgeClass(p.role)}`;
+      qBadge.textContent = isVi ? p.qualityVi : p.qualityEn;
+      hdr.appendChild(title);
+      hdr.appendChild(qBadge);
+
+      const feel = document.createElement('p');
+      feel.style.margin = '2px 0 0';
+      feel.style.fontSize = '13px';
+      feel.textContent = isVi ? p.feelVi : p.feelEn;
+
+      const cue = document.createElement('p');
+      cue.className = 'fc-muted';
+      cue.style.margin = '0';
+      cue.style.fontSize = '12px';
+      cue.textContent = `${isVi ? 'Bắt gặp:' : 'Cue:'} ${isVi ? p.cueVi : p.cueEn}`;
+
+      const bass = document.createElement('p');
+      bass.className = 'fc-muted';
+      bass.style.margin = '0';
+      bass.style.fontSize = '12px';
+      bass.textContent = isVi ? p.bassStepVi : p.bassStepEn;
+
+      body.appendChild(hdr);
+      body.appendChild(feel);
+      body.appendChild(cue);
+      body.appendChild(bass);
+
+      const actions = document.createElement('div');
+      actions.className = 'fc-flex-row';
+
+      const pairBtn = document.createElement('button');
+      pairBtn.type = 'button';
+      pairBtn.id = `th-deg-pair-${idx}`;
+      pairBtn.className = 'fc-btn fc-btn-sm';
+      pairBtn.textContent = idx === 0
+        ? (isVi ? `Nghe ${tonicSym} (${tonicRoman})` : `Hear ${tonicSym} (${tonicRoman})`)
+        : (isVi ? `Nghe ${tonicRoman} → ${p.roman} (${chordSym})` : `Hear ${tonicRoman} → ${p.roman}`);
+      pairBtn.addEventListener('click', () => {
+        highlightDegreeLabCard(idx);
+        const seq = idx === 0 ? [tonicSym] : [tonicSym, chordSym];
+        playChordSequenceWithTimers(seq, state.degreeLabTimers, {
+          stepMs: 820,
+          onDone: () => highlightDegreeLabCard(-1)
+        });
+      });
+
+      const demoBtn = document.createElement('button');
+      demoBtn.type = 'button';
+      demoBtn.id = `th-deg-demo-${idx}`;
+      demoBtn.className = 'fc-btn fc-btn-sm';
+      demoBtn.textContent = `${isVi ? 'Mẫu' : 'Sample'}: ${p.demoRomans.join('–')}`;
+      demoBtn.addEventListener('click', () => {
+        highlightDegreeLabCard(idx);
+        const seq = p.demoRomans.map((r) => romanToSymbolInDia(r, dia));
+        playChordSequenceWithTimers(seq, state.degreeLabTimers, {
+          stepMs: 740,
+          onDone: () => highlightDegreeLabCard(-1)
+        });
+      });
+
+      actions.appendChild(pairBtn);
+      actions.appendChild(demoBtn);
+      card.appendChild(body);
+      card.appendChild(actions);
+      grid.appendChild(card);
+    });
+  }
+
   function renderTheoryGuides() {
+    renderTheoryDegreeLab();
     const grid = $('th-guides-grid');
     if (!grid) return;
     grid.innerHTML = '';
@@ -5024,6 +5575,51 @@
       });
     }
 
+    const openEarDegreesForKey = (keySpec) => {
+      const keySel = $('ear-key-select');
+      if (keySel && !Array.from(keySel.options).some((o) => o.value === keySpec)) {
+        const parsed = parseEarKeyPref(keySpec);
+        const opt = document.createElement('option');
+        opt.value = keySpec;
+        opt.textContent = formatKeyName(parsed.rootPc, parsed.mode);
+        keySel.insertBefore(opt, keySel.options[keySel.options.length - 1] || null);
+      }
+      state.drillsSubMode = 'ear';
+      state.earMode = 'degrees';
+      state.earKeyPref = keySpec;
+      nextEarQuestion(false);
+      switchTab('drills');
+    };
+
+    if ($('th-cof-practice-deg-btn')) {
+      $('th-cof-practice-deg-btn').addEventListener('click', () => {
+        const spec = `${state.theoryRoot}:${state.theoryMode === 'minor' ? 'minor' : 'major'}`;
+        state.theoryDegKey = spec;
+        openEarDegreesForKey(spec);
+      });
+    }
+    if ($('th-deg-key-select')) {
+      $('th-deg-key-select').addEventListener('change', (e) => {
+        state.theoryDegKey = e.target.value;
+        renderTheoryDegreeLab();
+      });
+    }
+    if ($('th-deg-cadence-btn')) {
+      $('th-deg-cadence-btn').addEventListener('click', () => {
+        const { rootPc, mode } = parseEarKeyPref(state.theoryDegKey);
+        const dia = Data.getKeyDiatonicChords(rootPc, mode);
+        const seq = mode === 'minor'
+          ? [dia.chords[0].symbol, romanToSymbolInDia('iv', dia), romanToSymbolInDia('V7', dia), dia.chords[0].symbol]
+          : [dia.chords[0].symbol, romanToSymbolInDia('IV', dia), romanToSymbolInDia('V', dia), dia.chords[0].symbol];
+        playChordSequenceWithTimers(seq, state.degreeLabTimers, { stepMs: 740 });
+      });
+    }
+    if ($('th-deg-practice-btn')) {
+      $('th-deg-practice-btn').addEventListener('click', () => {
+        openEarDegreesForKey(state.theoryDegKey);
+      });
+    }
+
     // Learn routine controls
     const rSel = $('routine-select');
     if (rSel) rSel.addEventListener('change', () => selectRoutine(rSel.value));
@@ -5392,8 +5988,15 @@
         nextEarQuestion(false);
       });
     }
+    if ($('ear-key-select')) {
+      $('ear-key-select').addEventListener('change', (e) => {
+        state.earKeyPref = e.target.value;
+        nextEarQuestion(false);
+      });
+    }
     if ($('ear-play-primary-btn')) $('ear-play-primary-btn').addEventListener('click', () => playEarPrompt('primary'));
     if ($('ear-play-secondary-btn')) $('ear-play-secondary-btn').addEventListener('click', () => playEarPrompt('secondary'));
+    if ($('ear-hint-btn')) $('ear-hint-btn').addEventListener('click', () => playEarPrompt('hint'));
     if ($('ear-next-btn')) $('ear-next-btn').addEventListener('click', () => nextEarQuestion(true));
 
     if ($('tq-mode-select')) {
