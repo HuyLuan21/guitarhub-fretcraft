@@ -994,20 +994,20 @@
           const mm = magMonoBuf[k];
           const ms = Math.min(mm * 1.45, magSideBuf[k] * sideScale);
           if (k < bassMag.length) {
-            // Keep sub/instrument bass (<135 Hz) 100% mono; above 140 Hz gently reduce
+            // Keep sub/instrument bass (<105 Hz, E1-G#2) 100% mono; by 145 Hz (D3) strongly reduce
             // center-panned male vocal fundamentals (D3=147Hz, E3=165Hz, F#3=185Hz).
-            if (f <= 135) {
+            if (f <= 105) {
               bassMag[k] = mm;
             } else {
-              const bBlend = Math.min(1, (f - 135) / 85);
-              bassMag[k] = mm * (1 - 0.55 * bBlend) + ms * (0.55 * bBlend);
+              const bBlend = Math.min(1, (f - 105) / 40);
+              bassMag[k] = mm * (1 - 0.88 * bBlend) + ms * (0.88 * bBlend);
             }
           }
-          if (f <= 130) {
+          if (f <= 105) {
             effMag[k] = mm;
           } else {
-            const blend = f >= 215 ? 1.0 : (f - 130) / 85;
-            const vocalReducedMag = 0.22 * mm + 0.78 * ms;
+            const blend = f >= 145 ? 1.0 : (f - 105) / 40;
+            const vocalReducedMag = 0.08 * mm + 0.92 * ms;
             effMag[k] = mm * (1 - blend) + vocalReducedMag * blend;
           }
         }
