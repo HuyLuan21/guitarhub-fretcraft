@@ -217,6 +217,20 @@
                 </div>
               </div>
 
+              <div class="fc-flex-between" style="padding-top:8px; border-top:1px solid var(--card-border);">
+                <div class="fc-flex-row">
+                  <label class="fc-flex-row" style="font-size:12px; color:var(--muted-foreground);">
+                    <span data-i18n="anSensLabel">Độ nhạy đổi hợp âm</span>
+                    <select id="an-sensitivity-select" class="fc-select" aria-label="Chord change sensitivity">
+                      <option value="standard" data-i18n="anSensStd">Chuẩn</option>
+                      <option value="fast" data-i18n="anSensFast">Nhạy (Chia nửa nhịp)</option>
+                    </select>
+                  </label>
+                  <button id="an-vocal-reduce-btn" type="button" class="fc-btn fc-btn-sm is-selected" data-i18n="anVocalReduce">Giảm Vocal Stereo</button>
+                </div>
+                <span id="an-dsp-info-badge" class="fc-badge fc-mono fc-hidden"></span>
+              </div>
+
               <span class="fc-label" data-i18n="anWaveformTitle">Sóng Âm &amp; Trục Thời Gian Hợp Âm (nhấp để tua)</span>
               <div id="an-waveform-host"></div>
 

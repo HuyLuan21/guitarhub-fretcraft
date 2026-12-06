@@ -236,3 +236,81 @@ test('HopAmChuan sheet parser handles metadata headers, sections, and extended c
   assert.ok(tr.includes('[Em]Chiều nay mưa [Am6]rơi'));
 });
 
+test('DSP v2 Fast (Half-Bar) mode accurately catches rapid 2-beat chord splits (~1.0s per chord)', () => {
+  const chords = ['G', 'D', 'Em', 'C', 'G', 'D', 'C', 'G'];
+  // 240 BPM with 1 bar per chord = 1.0s per chord (equivalent to half-bar splits at 120 BPM!)
+  const synth = Analyzer.synthesizeDemoAudio(chords, 240, 22050);
+  const res = Analyzer.analyzeAudioSamples([synth.samples], synth.sampleRate, { sensitivity: 'fast' });
+
+  assert.equal(res.sensitivity, 'fast');
+  assert.equal(res.key.symbol, 'G');
+  const chordDur = (60 / 240) * 4; // 1.0s
+  const acc = measureChordFrameAccuracy(res.segments, chords, chordDur);
+  assert.ok(
+    acc >= 0.85,
+    `Expected >=85% on rapid 1.0s half-bar splits, got ${(acc * 100).toFixed(1)}% (${res.segments.map((s) => `${s.symbol}(${s.durationSec}s)`).join(' -> ')})`
+  );
+  assert.ok(res.segments.filter((s) => s.symbol !== 'N').length >= 7, 'Should preserve rapid chord transitions');
+});
+
+test('DSP v2 Stereo Mid/Side Vocal Cut suppresses loud center-panned off-chord vocals while preserving chords', () => {
+  const sr = 22050;
+  const chords = ['C', 'G', 'Am', 'F'];
+  const synth = Analyzer.synthesizeDemoAudio(chords, 96, sr);
+  const n = synth.samples.length;
+
+  // Build stereo mix: guitar panned wide with slight L/R stereo delay + loud center-panned dissonant vocal melody
+  const left = new Float32Array(n);
+  const right = new Float32Array(n);
+  const delaySamp = Math.floor(0.008 * sr); // 8ms stereo width on guitar
+  for (let i = 0; i < n; i += 1) {
+    const gL = synth.samples[i] * 0.72;
+    const gR = (i >= delaySamp ? synth.samples[i - delaySamp] : 0) * 0.72;
+    // Loud center-panned vocal singing off-chord pitch (F#4 / 370 Hz + C#5 / 554 Hz vibrato)
+    const t = i / sr;
+    const vib = 1 + 0.012 * Math.sin(2 * Math.PI * 5.5 * t);
+    const vocal = 0.65 * (0.7 * Math.sin(2 * Math.PI * 369.99 * vib * t) + 0.3 * Math.sin(2 * Math.PI * 739.99 * vib * t));
+    left[i] = gL + vocal;
+    right[i] = gR + vocal;
+  }
+
+  const res = Analyzer.analyzeAudioSamples([left, right], sr, { vocalReduce: true, sensitivity: 'standard' });
+  assert.equal(res.vocalReduced, true, 'Stereo Mid/Side vocal reduction should engage on stereo mix');
+  assert.equal(res.key.symbol, 'C', `Expected key C despite loud center vocal, got ${res.key.symbol}`);
+  const barDur = (60 / 96) * 4;
+  const acc = measureChordFrameAccuracy(res.segments, chords, barDur);
+  assert.ok(
+    acc >= 0.80,
+    `Expected >=80% chord accuracy with loud center vocal, got ${(acc * 100).toFixed(1)}% (${res.segments.map((s) => s.symbol).join(' -> ')})`
+  );
+});
+
+test('DSP v2 auto-calibrates detuned recordings (A4 ≈ 432 Hz / -32 cents) and detects exact key & chords', () => {
+  const sr = 22050;
+  const chords = ['G', 'D', 'Em', 'C'];
+  const synth = Analyzer.synthesizeDemoAudio(chords, 96, sr);
+  // Resample by 2^(-32/1200) to pitch-shift the entire recording down -32 cents (A4 ≈ 432 Hz)
+  const shiftRatio = Math.pow(2, -32 / 1200);
+  const outLen = Math.floor(synth.samples.length / shiftRatio);
+  const detuned = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i += 1) {
+    const srcPos = i * shiftRatio;
+    const idx = Math.floor(srcPos);
+    const frac = srcPos - idx;
+    const s0 = synth.samples[idx] || 0;
+    const s1 = synth.samples[idx + 1] || 0;
+    detuned[i] = s0 + (s1 - s0) * frac;
+  }
+
+  const res = Analyzer.analyzeAudioSamples([detuned], sr);
+  assert.ok(
+    res.tuningCents <= -18 && res.tuningCents >= -44,
+    `Expected tuningCents near -32c, got ${res.tuningCents}c`
+  );
+  assert.equal(res.key.symbol, 'G', `Expected key G on -32c detuned track, got ${res.key.symbol}`);
+  const barDur = ((60 / 96) * 4) / shiftRatio;
+  const acc = measureChordFrameAccuracy(res.segments, chords, barDur);
+  assert.ok(acc >= 0.80, `Expected >=80% accuracy on detuned track, got ${(acc * 100).toFixed(1)}%`);
+});
+
+

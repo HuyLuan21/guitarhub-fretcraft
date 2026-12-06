@@ -340,6 +340,14 @@ def run_functional_suite(page, wav_path: pathlib.Path, label: str, companion_por
 
     page.select_option('#an-speed-select', '0.75')
     assert page.locator('#an-speed-select').input_value() == '0.75'
+    page.select_option('#an-sensitivity-select', 'fast')
+    assert page.locator('#an-sensitivity-select').input_value() == 'fast'
+    assert not page.locator('#an-dsp-info-badge').evaluate("el => el.classList.contains('fc-hidden')")
+    page.click('#an-vocal-reduce-btn')
+    assert not page.locator('#an-vocal-reduce-btn').evaluate("el => el.classList.contains('is-selected')")
+    page.click('#an-vocal-reduce-btn')
+    assert page.locator('#an-vocal-reduce-btn').evaluate("el => el.classList.contains('is-selected')")
+    page.select_option('#an-sensitivity-select', 'standard')
     page.click('#an-loop-a-btn')
     page.click('#an-loop-b-btn')
     assert not page.locator('#an-loop-badge').evaluate("el => el.classList.contains('fc-hidden')")

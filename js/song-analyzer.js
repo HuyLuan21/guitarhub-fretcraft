@@ -111,6 +111,28 @@
     return magOut;
   }
 
+  function downsampleSingleChannel(channel, origSampleRate, targetRate) {
+    const tRate = targetRate || 11025;
+    if (!channel || !channel.length) return new Float32Array(0);
+    if (!origSampleRate || origSampleRate <= tRate) {
+      return new Float32Array(channel);
+    }
+    const origLen = channel.length;
+    const ratio = origSampleRate / tRate;
+    const outLen = Math.max(1, Math.floor(origLen / ratio));
+    const out = new Float32Array(outLen);
+    for (let i = 0; i < outLen; i += 1) {
+      const start = Math.floor(i * ratio);
+      const end = Math.min(origLen, Math.max(start + 1, Math.floor((i + 1) * ratio)));
+      let acc = 0;
+      for (let k = start; k < end; k += 1) {
+        acc += channel[k];
+      }
+      out[i] = acc / (end - start);
+    }
+    return out;
+  }
+
   /**
    * Mixes multi-channel audio to mono and downsamples to targetRate (default 11025 Hz)
    * with block averaging to suppress high-frequency aliasing.
@@ -136,23 +158,31 @@
       }
     }
 
-    if (!origSampleRate || origSampleRate <= tRate) {
-      return mono;
-    }
+    return downsampleSingleChannel(mono, origSampleRate, tRate);
+  }
 
-    const ratio = origSampleRate / tRate;
-    const outLen = Math.max(1, Math.floor(origLen / ratio));
-    const out = new Float32Array(outLen);
-    for (let i = 0; i < outLen; i += 1) {
-      const start = Math.floor(i * ratio);
-      const end = Math.min(origLen, Math.max(start + 1, Math.floor((i + 1) * ratio)));
-      let acc = 0;
-      for (let k = start; k < end; k += 1) {
-        acc += mono[k];
-      }
-      out[i] = acc / (end - start);
+  /**
+   * Builds downsampled Stereo Side channel (L - R) / 2 to isolate stereo instruments
+   * while cancelling center-panned lead vocals.
+   */
+  function downsampleStereoSide(channels, origSampleRate, targetRate) {
+    if (!channels || channels.length < 2 || !channels[0] || !channels[1]) return null;
+    const len = Math.min(channels[0].length, channels[1].length);
+    if (len === 0) return null;
+    const sideRaw = new Float32Array(len);
+    const L = channels[0];
+    const R = channels[1];
+    for (let i = 0; i < len; i += 1) {
+      sideRaw[i] = 0.5 * (L[i] - R[i]);
     }
-    return out;
+    return downsampleSingleChannel(sideRaw, origSampleRate, targetRate || 11025);
+  }
+
+  function computeRms(arr) {
+    if (!arr || !arr.length) return 0;
+    let sq = 0;
+    for (let i = 0; i < arr.length; i += 1) sq += arr[i] * arr[i];
+    return Math.sqrt(sq / arr.length);
   }
 
   function l2Normalize(vec) {
@@ -170,13 +200,109 @@
   }
 
   /**
-   * Computes dual 12-bin chroma (full 70-1600 Hz and bass 65-265 Hz) from magnitude spectrum.
+   * Estimates global tuning deviation from A4=440Hz in semitones (range [-0.45, +0.45])
+   * using a circular histogram of spectral peak deviations across non-silent frames.
    */
-  function computeFrameChroma(mag, sampleRate, fftSize) {
+  function estimateTuningOffsetSemitones(frameMags, sampleRate, fftSize, frameIsSilent) {
+    if (!frameMags || !frameMags.length) return 0;
+    const bins = 50; // 2 cents per bin across [-0.5, +0.5) semitones
+    const hist = new Float64Array(bins);
+    const binHz = sampleRate / fftSize;
+    const kMin = Math.max(2, Math.floor(110 / binHz));
+    const kMax = Math.min((fftSize >> 1) - 2, Math.ceil(1200 / binHz));
+
+    const step = Math.max(1, Math.floor(frameMags.length / 60));
+    let weightTotal = 0;
+
+    for (let f = 0; f < frameMags.length; f += step) {
+      if (frameIsSilent && frameIsSilent[f]) continue;
+      const mag = frameMags[f];
+      if (!mag) continue;
+      for (let k = kMin; k <= kMax; k += 1) {
+        const m = mag[k];
+        if (m <= 1e-5 || m < mag[k - 1] || m < mag[k + 1]) continue;
+        // Parabolic peak interpolation for sub-bin frequency accuracy
+        const denom = mag[k - 1] - 2 * m + mag[k + 1];
+        const delta = Math.abs(denom) > 1e-12 ? Math.max(-0.5, Math.min(0.5, (0.5 * (mag[k - 1] - mag[k + 1])) / denom)) : 0;
+        const freq = (k + delta) * binHz;
+        const midiFloat = 69 + 12 * Math.log2(freq / 440);
+        let dev = midiFloat - Math.round(midiFloat); // [-0.5, 0.5]
+        if (dev >= 0.5) dev -= 1;
+        if (dev < -0.5) dev += 1;
+        const bIdx = Math.min(bins - 1, Math.max(0, Math.floor((dev + 0.5) * bins)));
+        hist[bIdx] += m;
+        weightTotal += m;
+      }
+    }
+
+    if (weightTotal <= 1e-6) return 0;
+
+    // Circular 3-bin smooth to find dominant tuning offset cleanly
+    let bestBin = 25;
+    let bestVal = -1;
+    for (let b = 0; b < bins; b += 1) {
+      const val = hist[(b - 1 + bins) % bins] * 0.25 + hist[b] * 0.5 + hist[(b + 1) % bins] * 0.25;
+      if (val > bestVal) {
+        bestVal = val;
+        bestBin = b;
+      }
+    }
+
+    const offsetSemi = (bestBin + 0.5) / bins - 0.5;
+    // Ignore tiny noise (< 6 cents) so standard A4=440Hz recordings stay exact 0
+    if (Math.abs(offsetSemi) < 0.06) return 0;
+    return Math.max(-0.45, Math.min(0.45, offsetSemi));
+  }
+
+  /**
+   * Lightweight HPSS-style temporal median filter across adjacent chroma frames:
+   * suppresses 1-2 frame percussive drum hits while preserving sharp chord change edges.
+   */
+  function applyTemporalMedianChroma(chromas, windowSize) {
+    const n = chromas ? chromas.length : 0;
+    const w = windowSize || 3;
+    if (n < 3 || w < 3) return chromas;
+    const half = w >> 1;
+    const tmp = new Float32Array(w);
+    const out = new Array(n);
+
+    for (let f = 0; f < n; f += 1) {
+      const dst = new Float32Array(12);
+      for (let c = 0; c < 12; c += 1) {
+        let len = 0;
+        for (let d = -half; d <= half; d += 1) {
+          const idx = Math.max(0, Math.min(n - 1, f + d));
+          tmp[len] = chromas[idx][c];
+          len += 1;
+        }
+        // Insertion sort small fixed array (len = 3 or 5)
+        for (let i = 1; i < len; i += 1) {
+          const key = tmp[i];
+          let j = i - 1;
+          while (j >= 0 && tmp[j] > key) {
+            tmp[j + 1] = tmp[j];
+            j -= 1;
+          }
+          tmp[j + 1] = key;
+        }
+        dst[c] = tmp[len >> 1];
+      }
+      l2Normalize(dst);
+      out[f] = dst;
+    }
+    return out;
+  }
+
+  /**
+   * Computes dual 12-bin chroma (full 70-1600 Hz and bass 65-265 Hz) from magnitude spectrum.
+   * Supports optional tuningOffsetSemitones for recordings detuned from A4=440 Hz.
+   */
+  function computeFrameChroma(mag, sampleRate, fftSize, tuningOffsetSemitones) {
     const fullRaw = new Float32Array(12);
     const bassRaw = new Float32Array(12);
     const bins = Math.min(mag.length - 1, fftSize >> 1);
     const binHz = sampleRate / fftSize;
+    const tuneOff = Number.isFinite(tuningOffsetSemitones) ? tuningOffsetSemitones : 0;
 
     const kMin = Math.max(1, Math.floor(65 / binHz));
     const kMax = Math.min(bins, Math.ceil(1600 / binHz));
@@ -187,7 +313,7 @@
       const m = mag[k];
       if (m <= 1e-7) continue;
 
-      const midiFloat = 69 + 12 * Math.log2(freq / 440);
+      const midiFloat = 69 + 12 * Math.log2(freq / 440) - tuneOff;
       const nearest = Math.round(midiFloat);
       const diff = midiFloat - nearest;
       const gauss = Math.exp(-0.5 * (diff / 0.28) * (diff / 0.28));
@@ -363,8 +489,9 @@
     return path;
   }
 
-  function mergePathToSegments(path, frameDurationSec, frameScores) {
+  function mergePathToSegments(path, frameDurationSec, frameScores, minSegSec) {
     if (!path.length) return [];
+    const glitchThreshold = typeof minSegSec === 'number' && minSegSec > 0 ? minSegSec : 0.35;
     const raw = [];
     let startIdx = 0;
     let currState = path[0];
@@ -395,11 +522,11 @@
       }
     }
 
-    // Absorb tiny glitch segments (< 0.35s) if flanked by valid chords
+    // Absorb tiny glitch segments (< glitchThreshold) if flanked by valid chords
     const cleaned = [];
     for (let i = 0; i < raw.length; i += 1) {
       const seg = raw[i];
-      if (seg.durationSec < 0.35 && cleaned.length > 0 && raw.length > 1) {
+      if (seg.durationSec < glitchThreshold && cleaned.length > 0 && raw.length > 1) {
         cleaned[cleaned.length - 1].endSec = seg.endSec;
         cleaned[cleaned.length - 1].durationSec = Number(
           (cleaned[cleaned.length - 1].endSec - cleaned[cleaned.length - 1].startSec).toFixed(2)
@@ -763,27 +890,83 @@
    * Takes mono/multi-channel Float32Array samples and sampleRate, returns key, BPM,
    * chord timeline segments, per-frame chromagram, waveform peaks, and Capo suggestions.
    */
-  function analyzeAudioSamples(rawChannelsOrMono, origSampleRate) {
+  function analyzeAudioSamples(rawChannelsOrMono, origSampleRate, options) {
+    const opts = options || {};
+    const sensitivity = opts.sensitivity === 'fast' ? 'fast' : 'standard';
+    const wantVocalReduce = opts.vocalReduce !== false;
     const targetRate = 11025;
     const channels = Array.isArray(rawChannelsOrMono) ? rawChannelsOrMono : [rawChannelsOrMono];
     const mono = downsampleToMono(channels, origSampleRate || targetRate, targetRate);
     const durationSec = Number((mono.length / targetRate).toFixed(2));
 
+    // Stereo Mid/Side Vocal Attenuation: cancels center-panned lead vocals (300-1600 Hz)
+    // while keeping center bass (< 260 Hz) and stereo instruments intact.
+    let side = null;
+    let vocalReduced = false;
+    let sideScale = 1.0;
+    if (wantVocalReduce && channels.length >= 2) {
+      const sideCand = downsampleStereoSide(channels, origSampleRate || targetRate, targetRate);
+      if (sideCand && sideCand.length === mono.length) {
+        const monoRms = computeRms(mono);
+        const sideRms = computeRms(sideCand);
+        const stereoRatio = monoRms > 1e-6 ? sideRms / monoRms : 0;
+        if (stereoRatio >= 0.08) {
+          side = sideCand;
+          vocalReduced = true;
+          sideScale = Math.max(0.7, Math.min(2.2, monoRms / Math.max(1e-6, sideRms)));
+        }
+      }
+    }
+
     const fftSize = 4096;
-    const hopSize = 2048; // ~0.18576s per frame
+    const hopSize = 1024; // ~0.09288s per frame (2x finer time resolution for half-bar chord splits)
     const frameDurationSec = hopSize / targetRate;
 
     const reBuf = new Float32Array(fftSize);
     const imBuf = new Float32Array(fftSize);
-    const magBuf = new Float32Array((fftSize >> 1) + 1);
+    const magMonoBuf = new Float32Array((fftSize >> 1) + 1);
+    const magSideBuf = side ? new Float32Array((fftSize >> 1) + 1) : null;
+    const binHz = targetRate / fftSize;
 
-    const frameChromas = [];
-    const frameBassChromas = [];
     const frameRms = [];
+    const tuningSampleMags = [];
+    const tuningSampleSilent = [];
+    const maxBinsToStore = Math.min((fftSize >> 1) + 1, Math.ceil(1650 / binHz) + 2);
+    const frameEffMags = [];
+    const frameBassMags = [];
 
     let maxRms = 0;
+    const buildEffectiveFrameMag = (monoSlice, sideSlice) => {
+      computeMagnitudeSpectrum(monoSlice, fftSize, reBuf, imBuf, magMonoBuf);
+      const effMag = new Float32Array(maxBinsToStore);
+      const bassMag = sideSlice ? new Float32Array(Math.min(maxBinsToStore, Math.ceil(280 / binHz) + 2)) : null;
+
+      if (sideSlice && magSideBuf) {
+        computeMagnitudeSpectrum(sideSlice, fftSize, reBuf, imBuf, magSideBuf);
+        for (let k = 0; k < maxBinsToStore; k += 1) {
+          const f = k * binHz;
+          const mm = magMonoBuf[k];
+          if (k < bassMag.length) bassMag[k] = mm;
+          if (f <= 220) {
+            effMag[k] = mm;
+          } else {
+            const blend = f >= 320 ? 1.0 : (f - 220) / 100;
+            const ms = Math.min(mm * 1.45, magSideBuf[k] * sideScale);
+            const vocalReducedMag = 0.24 * mm + 0.76 * ms;
+            effMag[k] = mm * (1 - blend) + vocalReducedMag * blend;
+          }
+        }
+      } else {
+        for (let k = 0; k < maxBinsToStore; k += 1) {
+          effMag[k] = magMonoBuf[k];
+        }
+      }
+      return { effMag, bassMag };
+    };
+
     for (let offset = 0; offset + fftSize <= mono.length; offset += hopSize) {
       const slice = mono.subarray(offset, offset + fftSize);
+      const sideSlice = side ? side.subarray(offset, offset + fftSize) : null;
       let sumSq = 0;
       for (let i = 0; i < slice.length; i += 1) {
         sumSq += slice[i] * slice[i];
@@ -792,29 +975,59 @@
       if (rms > maxRms) maxRms = rms;
       frameRms.push(rms);
 
-      computeMagnitudeSpectrum(slice, fftSize, reBuf, imBuf, magBuf);
-      const { fullChroma, bassChroma } = computeFrameChroma(magBuf, targetRate, fftSize);
-      frameChromas.push(fullChroma);
-      frameBassChromas.push(bassChroma);
+      const { effMag, bassMag } = buildEffectiveFrameMag(slice, sideSlice);
+      frameEffMags.push(effMag);
+      frameBassMags.push(bassMag);
+      tuningSampleMags.push(effMag);
     }
 
     // Handle very short audio (< fftSize) gracefully
-    if (frameChromas.length === 0 && mono.length > 512) {
+    if (frameEffMags.length === 0 && mono.length > 512) {
       const padded = new Float32Array(fftSize);
       padded.set(mono.subarray(0, Math.min(mono.length, fftSize)));
+      let sidePadded = null;
+      if (side) {
+        sidePadded = new Float32Array(fftSize);
+        sidePadded.set(side.subarray(0, Math.min(side.length, fftSize)));
+      }
       let sumSq = 0;
       for (let i = 0; i < mono.length; i += 1) sumSq += mono[i] * mono[i];
       const rms = Math.sqrt(sumSq / mono.length);
       maxRms = rms;
       frameRms.push(rms);
-      computeMagnitudeSpectrum(padded, fftSize, reBuf, imBuf, magBuf);
-      const { fullChroma, bassChroma } = computeFrameChroma(magBuf, targetRate, fftSize);
-      frameChromas.push(fullChroma);
-      frameBassChromas.push(bassChroma);
+
+      const { effMag, bassMag } = buildEffectiveFrameMag(padded, sidePadded);
+      frameEffMags.push(effMag);
+      frameBassMags.push(bassMag);
+      tuningSampleMags.push(effMag);
     }
 
     const silenceGate = Math.max(0.002, maxRms * 0.045);
     const frameIsSilent = frameRms.map((r) => r < silenceGate);
+    for (let i = 0; i < frameIsSilent.length; i += 1) tuningSampleSilent.push(frameIsSilent[i]);
+
+    // Auto-calibrate recording tuning offset (handles A4=432Hz or tape speed drift)
+    const tuningOffsetSemitones = estimateTuningOffsetSemitones(tuningSampleMags, targetRate, fftSize, tuningSampleSilent);
+    const tuningCents = Math.round(tuningOffsetSemitones * 100);
+
+    const rawFrameChromas = new Array(frameEffMags.length);
+    const rawFrameBassChromas = new Array(frameEffMags.length);
+    for (let f = 0; f < frameEffMags.length; f += 1) {
+      const resEff = computeFrameChroma(frameEffMags[f], targetRate, fftSize, tuningOffsetSemitones);
+      rawFrameChromas[f] = resEff.fullChroma;
+      if (frameBassMags[f]) {
+        const resBass = computeFrameChroma(frameBassMags[f], targetRate, fftSize, tuningOffsetSemitones);
+        rawFrameBassChromas[f] = resBass.bassChroma;
+      } else {
+        rawFrameBassChromas[f] = resEff.bassChroma;
+      }
+    }
+
+    // Temporal harmonic median smoothing (lightweight HPSS): kills 1-2 frame drum hits
+    // while keeping razor-sharp boundaries for half-bar chord changes.
+    const medianWin = sensitivity === 'fast' ? 3 : 5;
+    const frameChromas = applyTemporalMedianChroma(rawFrameChromas, medianWin);
+    const frameBassChromas = applyTemporalMedianChroma(rawFrameBassChromas, medianWin);
 
     // Weighted average chroma & bass chroma across non-silent frames
     const avgChroma = new Float32Array(12);
@@ -834,10 +1047,14 @@
       l2Normalize(avgBassChroma);
     }
 
+    const pass1Penalty = sensitivity === 'fast' ? 0.46 : 0.88;
+    const pass2Penalty = sensitivity === 'fast' ? 0.50 : 0.92;
+    const minSegSec = sensitivity === 'fast' ? 0.22 : 0.34;
+
     // Pass 1 Viterbi decode (no key prior)
     const pass1Scores = frameChromas.map((fc, idx) => scoreFrameAgainstTemplates(fc, frameBassChromas[idx], null));
-    const pass1Path = viterbiDecodeChords(pass1Scores, frameIsSilent, 0.62);
-    const pass1Segments = mergePathToSegments(pass1Path, frameDurationSec, pass1Scores);
+    const pass1Path = viterbiDecodeChords(pass1Scores, frameIsSilent, pass1Penalty);
+    const pass1Segments = mergePathToSegments(pass1Path, frameDurationSec, pass1Scores, minSegSec);
 
     // Detect global key using chroma + bass + chord sequence
     const keyInfo = detectKeyFromChromaAndChords(avgChroma, avgBassChroma, pass1Segments);
@@ -845,8 +1062,8 @@
     // Pass 2 Viterbi decode with gentle diatonic prior from detected key
     const keyPrior = buildKeyPriorVector(keyInfo.key.rootPc, keyInfo.key.mode);
     const pass2Scores = frameChromas.map((fc, idx) => scoreFrameAgainstTemplates(fc, frameBassChromas[idx], keyPrior));
-    const pass2Path = viterbiDecodeChords(pass2Scores, frameIsSilent, 0.65);
-    let segments = mergePathToSegments(pass2Path, frameDurationSec, pass2Scores);
+    const pass2Path = viterbiDecodeChords(pass2Scores, frameIsSilent, pass2Penalty);
+    let segments = mergePathToSegments(pass2Path, frameDurationSec, pass2Scores, minSegSec);
 
     // Trim trailing 'N' silence if small or keep meaningful chords cleanly annotated
     segments = segments
@@ -884,6 +1101,9 @@
       bpm,
       sampleRate: targetRate,
       frameDurationSec,
+      tuningCents,
+      vocalReduced,
+      sensitivity,
       key: keyInfo.key,
       relativeKey: keyInfo.relativeKey,
       keyCandidates: keyInfo.candidates,
@@ -1824,6 +2044,8 @@
     fftRadix2,
     computeMagnitudeSpectrum,
     downsampleToMono,
+    estimateTuningOffsetSemitones,
+    applyTemporalMedianChroma,
     computeFrameChroma,
     CHORD_TEMPLATES,
     analyzeAudioSamples,

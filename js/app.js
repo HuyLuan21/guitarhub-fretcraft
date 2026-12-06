@@ -90,6 +90,10 @@
     analyzerPlaybackRate: 1,
     analyzerLoopA: null,
     analyzerLoopB: null,
+    analyzerSensitivity: 'standard', // 'standard' | 'fast'
+    analyzerVocalReduce: true,
+    analyzerRawChannels: null,
+    analyzerRawSampleRate: 22050,
     analyzerSourceNode: null,
     analyzerRafId: null,
     analyzerCapo: 0,
@@ -3299,7 +3303,7 @@
     state.analyzerActiveDemoId = '';
     state.analyzerFileName = state.ytTitle || `YouTube (${state.ytVideoId})`;
     state.analyzerAudioBuffer = createAudioBufferFromMono(rec.samples, rec.sampleRate);
-    state.analyzerAudioRes = Analyzer.analyzeAudioSamples([rec.samples], rec.sampleRate);
+    state.analyzerAudioRes = runAnalyzerOnChannels([rec.samples], rec.sampleRate);
     state.analyzerOffsetSec = 0;
     state.analyzerCapo = 0;
     state.analyzerLoopA = null;
@@ -3407,7 +3411,7 @@
       state.analyzerActiveDemoId = '';
       state.analyzerFileName = resolvedTitle;
       state.analyzerAudioBuffer = decoded;
-      state.analyzerAudioRes = Analyzer.analyzeAudioSamples(channels, decoded.sampleRate);
+      state.analyzerAudioRes = runAnalyzerOnChannels(channels, decoded.sampleRate);
       state.analyzerOffsetSec = 0;
       state.analyzerCapo = 0;
       state.analyzerLoopA = null;
@@ -3579,6 +3583,28 @@
     };
   }
 
+  function runAnalyzerOnChannels(channels, sampleRate) {
+    state.analyzerRawChannels = channels;
+    state.analyzerRawSampleRate = sampleRate || 22050;
+    return Analyzer.analyzeAudioSamples(channels, state.analyzerRawSampleRate, {
+      sensitivity: state.analyzerSensitivity,
+      vocalReduce: state.analyzerVocalReduce
+    });
+  }
+
+  function reanalyzeCurrentAudio() {
+    if (!Analyzer || !state.analyzerRawChannels) return;
+    state.analyzerAudioRes = runAnalyzerOnChannels(state.analyzerRawChannels, state.analyzerRawSampleRate);
+    state.analyzerStatusText = t('anStatusDone', {
+      file: state.analyzerFileName || 'Audio',
+      dur: state.analyzerAudioRes.durationSec.toFixed(1),
+      count: state.analyzerAudioRes.segments.length
+    });
+    const statusEl = $('analyzer-audio-status');
+    if (statusEl) statusEl.textContent = state.analyzerStatusText;
+    renderAnalyzerAudioResults();
+  }
+
   function runDemoTrack(demoId) {
     if (!Analyzer) return;
     const demo = Analyzer.DEMO_SONGS.find((d) => d.id === demoId) || Analyzer.DEMO_SONGS[0];
@@ -3588,7 +3614,7 @@
 
     const synth = Analyzer.synthesizeDemoAudio(demo.chords, demo.bpm, 22050);
     state.analyzerAudioBuffer = createAudioBufferFromMono(synth.samples, synth.sampleRate);
-    state.analyzerAudioRes = Analyzer.analyzeAudioSamples([synth.samples], synth.sampleRate);
+    state.analyzerAudioRes = runAnalyzerOnChannels([synth.samples], synth.sampleRate);
     state.analyzerOffsetSec = 0;
     state.analyzerCapo = 0;
     state.analyzerLoopA = null;
@@ -3635,7 +3661,7 @@
       }
 
       state.analyzerAudioBuffer = decoded;
-      state.analyzerAudioRes = Analyzer.analyzeAudioSamples(channels, decoded.sampleRate);
+      state.analyzerAudioRes = runAnalyzerOnChannels(channels, decoded.sampleRate);
       state.analyzerOffsetSec = 0;
       state.analyzerCapo = 0;
       state.analyzerLoopA = null;
@@ -3831,6 +3857,25 @@
         span.textContent = `${formatKeyName(c.rootPc, c.mode, c.preferFlats)} · ${Math.round(c.confidence * 100)}%`;
         candHost.appendChild(span);
       });
+    }
+
+    const sensSel = $('an-sensitivity-select');
+    if (sensSel) sensSel.value = state.analyzerSensitivity;
+    const vocBtn = $('an-vocal-reduce-btn');
+    if (vocBtn) vocBtn.classList.toggle('is-selected', state.analyzerVocalReduce);
+    const dspBadge = $('an-dsp-info-badge');
+    if (dspBadge) {
+      const parts = [];
+      if (res.vocalReduced) parts.push(state.lang === 'vi' ? 'Đã lọc Vocal Stereo' : 'Stereo Vocal Cut ON');
+      if (res.tuningCents && Math.abs(res.tuningCents) >= 6) {
+        const a4Hz = Math.round(440 * Math.pow(2, res.tuningCents / 1200));
+        parts.push(`A4≈${a4Hz}Hz (${res.tuningCents > 0 ? '+' : ''}${res.tuningCents}c)`);
+      }
+      if (res.sensitivity === 'fast') {
+        parts.push(state.lang === 'vi' ? 'Chia nửa nhịp' : 'Half-Bar Mode');
+      }
+      dspBadge.classList.toggle('fc-hidden', parts.length === 0);
+      dspBadge.textContent = parts.join(' · ');
     }
 
     const capoSel = $('an-capo-select');
@@ -5232,6 +5277,19 @@
       $('an-capo-select').addEventListener('change', (e) => {
         state.analyzerCapo = Number(e.target.value) || 0;
         renderAnalyzerAudioResults();
+      });
+    }
+    if ($('an-sensitivity-select')) {
+      $('an-sensitivity-select').addEventListener('change', (e) => {
+        state.analyzerSensitivity = e.target.value === 'fast' ? 'fast' : 'standard';
+        reanalyzeCurrentAudio();
+      });
+    }
+    if ($('an-vocal-reduce-btn')) {
+      $('an-vocal-reduce-btn').addEventListener('click', () => {
+        state.analyzerVocalReduce = !state.analyzerVocalReduce;
+        $('an-vocal-reduce-btn').classList.toggle('is-selected', state.analyzerVocalReduce);
+        reanalyzeCurrentAudio();
       });
     }
     if ($('an-send-jam-btn')) {
