@@ -413,12 +413,39 @@
     const scores = new Float32Array(NUM_CHORDS + 1);
     let maxChordScore = -Infinity;
 
+    // Monophonic Vocal Guard: a real chord frame has 3+ pitch classes sharing energy
+    // (top2 + top3 >= 1.15 * top1). When 1 vocal note dominates (top1 > 0.68, poly < 1.15),
+    // soften emission weight so Viterbi holds the true underlying accompaniment chord.
+    let s0 = 0;
+    let s1 = 0;
+    let s2 = 0;
+    for (let i = 0; i < 12; i += 1) {
+      const v = fullChroma[i];
+      if (v > s0) {
+        s2 = s1;
+        s1 = s0;
+        s0 = v;
+      } else if (v > s1) {
+        s2 = s1;
+        s1 = v;
+      } else if (v > s2) {
+        s2 = v;
+      }
+    }
+    let polyWeight = 1.0;
+    if (s0 > 0.68) {
+      const poly = (s1 + s2) / (s0 + 1e-6);
+      if (poly < 1.15) {
+        polyWeight = Math.max(0.24, Math.min(1.0, (poly - 0.35) / 0.80));
+      }
+    }
+
     for (let c = 0; c < NUM_CHORDS; c += 1) {
       const tmpl = CHORD_TEMPLATES[c];
       const chromaSim = dotProduct12(fullChroma, tmpl.vec);
       const bassSim = bassChroma[tmpl.rootPc];
       const prior = keyBoostVec ? keyBoostVec[c] : 0;
-      const sc = 0.76 * chromaSim + 0.24 * bassSim - tmpl.penalty + prior;
+      const sc = polyWeight * (0.76 * chromaSim + 0.24 * bassSim - tmpl.penalty) + prior;
       scores[c] = sc;
       if (sc > maxChordScore) maxChordScore = sc;
     }
@@ -628,17 +655,22 @@
         };
       }
       // Common borrowed chords in major: bVII, iv, bVI, bIII, V/vi, II7
-      const borrowed = {
-        10: 'bVII',
-        8: 'bVI',
-        3: 'bIII',
-        5: 'iv',
-        2: 'V/V',
-        4: 'V/vi',
-        9: 'V/ii'
+      const majBorrowed = {
+        0: qualitySuffix === 'm' ? 'i' : `I${qualitySuffix}`,
+        1: qualitySuffix === 'm' ? 'bii' : `bII${qualitySuffix}`,
+        2: qualitySuffix === '' || qualitySuffix === '7' ? `V${qualitySuffix === '7' ? '7' : ''}/V` : `ii${qualitySuffix}`,
+        3: qualitySuffix === 'm' ? 'biii' : `bIII${qualitySuffix}`,
+        4: qualitySuffix === '' || qualitySuffix === '7' ? `V${qualitySuffix === '7' ? '7' : ''}/vi` : `iii${qualitySuffix}`,
+        5: qualitySuffix === 'm' ? 'iv' : `IV${qualitySuffix}`,
+        6: qualitySuffix === 'm' ? '#iv' : `#IV${qualitySuffix}`,
+        7: qualitySuffix === 'm' ? 'v' : `V${qualitySuffix}`,
+        8: qualitySuffix === 'm' ? 'bvi' : `bVI${qualitySuffix}`,
+        9: qualitySuffix === '' || qualitySuffix === '7' ? `V${qualitySuffix === '7' ? '7' : ''}/ii` : `vi${qualitySuffix}`,
+        10: qualitySuffix === 'm' ? 'bvii' : `bVII${qualitySuffix}`,
+        11: qualitySuffix === '' || qualitySuffix === '7' ? `V${qualitySuffix === '7' ? '7' : ''}/iii` : `VII${qualitySuffix}`
       };
       return {
-        roman: borrowed[rel] || `${NOTE_SHARP[rel]}${qualitySuffix}`,
+        roman: majBorrowed[rel] || 'N/A',
         functionRole: 'borrowed',
         inKey: false
       };
@@ -666,8 +698,22 @@
     if (entry && normQ === entry.qExpected) {
       return { roman: entry.r, functionRole: entry.fn, inKey: true };
     }
+    const minBorrowed = {
+      0: qualitySuffix === '' || qualitySuffix === '7' ? `V${qualitySuffix === '7' ? '7' : ''}/iv` : `i${qualitySuffix}`,
+      1: qualitySuffix === 'm' ? 'bii' : `bII${qualitySuffix}`,
+      2: qualitySuffix === 'm' ? 'ii' : (qualitySuffix === '' || qualitySuffix === '7' ? `V${qualitySuffix === '7' ? '7' : ''}/V` : `II${qualitySuffix}`),
+      3: qualitySuffix === 'm' ? 'iii' : `III${qualitySuffix}`,
+      4: qualitySuffix === 'm' ? '#iii' : `#III${qualitySuffix}`,
+      5: qualitySuffix === '' || qualitySuffix === '7' ? `IV${qualitySuffix}` : `iv${qualitySuffix}`,
+      6: qualitySuffix === 'm' ? '#iv' : `#IV${qualitySuffix}`,
+      7: `V${qualitySuffix}`,
+      8: qualitySuffix === 'm' ? 'vi' : `VI${qualitySuffix}`,
+      9: qualitySuffix === 'm' ? 'vi°' : `VI#${qualitySuffix}`,
+      10: qualitySuffix === '7' ? 'VII7' : (qualitySuffix === 'm' ? 'vii' : `VII${qualitySuffix}`),
+      11: qualitySuffix === 'm' ? '#vii' : `#VII${qualitySuffix}`
+    };
     return {
-      roman: rel === 5 && qualitySuffix === '' ? 'IV' : `${NOTE_SHARP[rel]}${qualitySuffix}`,
+      roman: minBorrowed[rel] || 'N/A',
       functionRole: 'borrowed',
       inKey: false
     };
@@ -946,13 +992,22 @@
         for (let k = 0; k < maxBinsToStore; k += 1) {
           const f = k * binHz;
           const mm = magMonoBuf[k];
-          if (k < bassMag.length) bassMag[k] = mm;
-          if (f <= 220) {
+          const ms = Math.min(mm * 1.45, magSideBuf[k] * sideScale);
+          if (k < bassMag.length) {
+            // Keep sub/instrument bass (<135 Hz) 100% mono; above 140 Hz gently reduce
+            // center-panned male vocal fundamentals (D3=147Hz, E3=165Hz, F#3=185Hz).
+            if (f <= 135) {
+              bassMag[k] = mm;
+            } else {
+              const bBlend = Math.min(1, (f - 135) / 85);
+              bassMag[k] = mm * (1 - 0.55 * bBlend) + ms * (0.55 * bBlend);
+            }
+          }
+          if (f <= 130) {
             effMag[k] = mm;
           } else {
-            const blend = f >= 320 ? 1.0 : (f - 220) / 100;
-            const ms = Math.min(mm * 1.45, magSideBuf[k] * sideScale);
-            const vocalReducedMag = 0.24 * mm + 0.76 * ms;
+            const blend = f >= 215 ? 1.0 : (f - 130) / 85;
+            const vocalReducedMag = 0.22 * mm + 0.78 * ms;
             effMag[k] = mm * (1 - blend) + vocalReducedMag * blend;
           }
         }
