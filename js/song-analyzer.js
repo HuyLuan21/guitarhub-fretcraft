@@ -111,6 +111,49 @@
     return magOut;
   }
 
+  /**
+   * 4th-order Butterworth low-pass filter (two cascaded 2nd-order biquads)
+   * used to suppress high-frequency aliasing before decimation.
+   */
+  function applyLowPassBiquad4thOrder(samples, sampleRate, cutoffHz) {
+    const n = samples.length;
+    if (n === 0 || !sampleRate || cutoffHz >= sampleRate * 0.495) {
+      return new Float32Array(samples);
+    }
+    const qs = [0.5411961, 1.306563];
+    let src = new Float32Array(samples);
+    const dst = new Float32Array(n);
+    const w0 = (2 * Math.PI * cutoffHz) / sampleRate;
+    const cosW0 = Math.cos(w0);
+    const sinW0 = Math.sin(w0);
+
+    for (let s = 0; s < qs.length; s += 1) {
+      const alpha = sinW0 / (2 * qs[s]);
+      const a0 = 1 + alpha;
+      const b0 = ((1 - cosW0) * 0.5) / a0;
+      const b1 = (1 - cosW0) / a0;
+      const b2 = b0;
+      const a1 = (-2 * cosW0) / a0;
+      const a2 = (1 - alpha) / a0;
+
+      let x1 = 0;
+      let x2 = 0;
+      let y1 = 0;
+      let y2 = 0;
+      for (let i = 0; i < n; i += 1) {
+        const x0 = src[i];
+        const y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+        dst[i] = y0;
+        x2 = x1;
+        x1 = x0;
+        y2 = y1;
+        y1 = y0;
+      }
+      src.set(dst);
+    }
+    return src;
+  }
+
   function downsampleSingleChannel(channel, origSampleRate, targetRate) {
     const tRate = targetRate || 11025;
     if (!channel || !channel.length) return new Float32Array(0);
@@ -118,17 +161,18 @@
       return new Float32Array(channel);
     }
     const origLen = channel.length;
+    // Anti-alias with 4th-order Butterworth LPF at 0.44 * targetRate before decimation
+    const filtered = applyLowPassBiquad4thOrder(channel, origSampleRate, tRate * 0.44);
     const ratio = origSampleRate / tRate;
     const outLen = Math.max(1, Math.floor(origLen / ratio));
     const out = new Float32Array(outLen);
     for (let i = 0; i < outLen; i += 1) {
-      const start = Math.floor(i * ratio);
-      const end = Math.min(origLen, Math.max(start + 1, Math.floor((i + 1) * ratio)));
-      let acc = 0;
-      for (let k = start; k < end; k += 1) {
-        acc += channel[k];
-      }
-      out[i] = acc / (end - start);
+      const pos = i * ratio;
+      const idx = Math.floor(pos);
+      const frac = pos - idx;
+      const s0 = filtered[idx];
+      const s1 = idx + 1 < origLen ? filtered[idx + 1] : s0;
+      out[i] = s0 + (s1 - s0) * frac;
     }
     return out;
   }
@@ -356,14 +400,194 @@
     return { fullChroma, bassChroma, energy: totalPower };
   }
 
-  // ==================== CHORD TEMPLATES (36 CHORDS + N) ====================
-  function buildChordTemplates() {
+  // ==================== CONSTANT-Q TRANSFORM (144 BINS, BTC-COMPATIBLE) ====================
+  const CQT_FMIN = 65.40639132514966; // C2 (MIDI 36)
+  const CQT_OCTAVES = 6; // C2..B7
+  const CQT_BINS_PER_OCTAVE = 24; // 2 bins per semitone (50 cents) -> 144 bins total
+  const CQT_NUM_BINS = CQT_OCTAVES * CQT_BINS_PER_OCTAVE; // 144 (matches BTC ONNX input)
+  const cqtKernelCache = new Map();
+
+  function sinc(x) {
+    if (Math.abs(x) < 1e-8) return 1;
+    const px = Math.PI * x;
+    return Math.sin(px) / px;
+  }
+
+  function hannFreqResponse(u) {
+    return 0.5 * sinc(u) + 0.25 * sinc(u - 1) + 0.25 * sinc(u + 1);
+  }
+
+  /**
+   * Builds (and caches) a sparse Constant-Q frequency-domain filterbank kernel
+   * (144 half-semitone bins, C2..B7, 24 bins/octave) applied to a Hann-windowed FFT magnitude spectrum.
+   * Using a Hann-windowed FFT suppresses out-of-band spectral leakage from loud vocals by >32 dB
+   * while 8192-pt FFT at 11025 Hz (1.345 Hz/bin) keeps bass CQT resolution sharp down to C2 (65.4 Hz).
+   */
+  function getCQTKernel(sampleRate, fftSize) {
+    const key = `${sampleRate}:${fftSize}`;
+    if (cqtKernelCache.has(key)) return cqtKernelCache.get(key);
+
+    const Q = 1 / (Math.pow(2, 1 / CQT_BINS_PER_OCTAVE) - 1);
+    const maxBin = fftSize >> 1;
+    const binHz = sampleRate / fftSize;
+    const freqs = new Float32Array(CQT_NUM_BINS);
+    const startBins = new Int32Array(CQT_NUM_BINS);
+    const lengths = new Int32Array(CQT_NUM_BINS);
+    const weightsList = new Array(CQT_NUM_BINS);
+
+    for (let b = 0; b < CQT_NUM_BINS; b += 1) {
+      const fk = CQT_FMIN * Math.pow(2, b / CQT_BINS_PER_OCTAVE);
+      freqs[b] = fk;
+      if (fk >= sampleRate * 0.49) {
+        startBins[b] = 0;
+        lengths[b] = 0;
+        weightsList[b] = new Float32Array(0);
+        continue;
+      }
+      const kc = fk / binHz;
+      // Constant-Q Gaussian sigma in FFT bins (FWHM = fk / Q)
+      const bwBins = Math.max(0.85, (fk / Q) / binHz);
+      const sigma = bwBins * 0.4247; // FWHM / 2.3548
+      const halfSpan = Math.max(2, Math.ceil(sigma * 3.0));
+      const k0 = Math.max(1, Math.floor(kc) - halfSpan);
+      const k1 = Math.min(maxBin - 1, Math.ceil(kc) + halfSpan);
+      const len = Math.max(0, k1 - k0 + 1);
+      const w = new Float32Array(len);
+
+      let wSum = 0;
+      for (let i = 0; i < len; i += 1) {
+        const k = k0 + i;
+        const d = (k - kc) / sigma;
+        const val = Math.exp(-0.5 * d * d);
+        w[i] = val;
+        wSum += val;
+      }
+      if (wSum > 1e-12) {
+        for (let i = 0; i < len; i += 1) w[i] /= wSum;
+      }
+      startBins[b] = k0;
+      lengths[b] = len;
+      weightsList[b] = w;
+    }
+
+    const kernel = { sampleRate, fftSize, numBins: CQT_NUM_BINS, freqs, startBins, lengths, weightsList };
+    cqtKernelCache.set(key, kernel);
+    return kernel;
+  }
+
+  /**
+   * Projects a Hann-windowed FFT magnitude spectrum into 144 Constant-Q bins (C2..B7).
+   */
+  function computeCQTFromMagnitudeSpectrum(magBuf, kernel, outCqt) {
+    const out = outCqt || new Float32Array(kernel.numBins);
+    const { numBins, startBins, lengths, weightsList } = kernel;
+    for (let b = 0; b < numBins; b += 1) {
+      const len = lengths[b];
+      if (len === 0) {
+        out[b] = 0;
+        continue;
+      }
+      const k0 = startBins[b];
+      const w = weightsList[b];
+      let acc = 0;
+      for (let i = 0; i < len; i += 1) {
+        acc += w[i] * magBuf[k0 + i];
+      }
+      out[b] = acc;
+    }
+    return out;
+  }
+
+  /**
+   * Computes 144-bin CQT magnitude directly from a time-domain frame.
+   */
+  function computeCQTFrame(frame, sampleRate, fftSize, reBuf, imBuf, outCqt) {
+    const N = fftSize || 8192;
+    const re = reBuf || new Float32Array(N);
+    const im = imBuf || new Float32Array(N);
+    const mag = new Float32Array((N >> 1) + 1);
+    computeMagnitudeSpectrum(frame, N, re, im, mag);
+    const kernel = getCQTKernel(sampleRate, N);
+    return computeCQTFromMagnitudeSpectrum(mag, kernel, outCqt);
+  }
+
+  /**
+   * Projects 144-bin CQT magnitudes (C2..B7, 24 bins/oct) into 12-bin fullChroma and bassChroma,
+   * applying optional global tuningOffsetSemitones.
+   */
+  function computeChromaFromCQT(cqtMag, tuningOffsetSemitones, bassCqtMag) {
+    const fullRaw = new Float32Array(12);
+    const bassRaw = new Float32Array(12);
+    const tuneOff = Number.isFinite(tuningOffsetSemitones) ? tuningOffsetSemitones : 0;
+    const nBins = Math.min(CQT_NUM_BINS, cqtMag.length);
+    let totalPower = 0;
+
+    for (let b = 0; b < nBins; b += 1) {
+      const m = cqtMag[b];
+      if (m <= 1e-8) continue;
+      const freq = CQT_FMIN * Math.pow(2, b / CQT_BINS_PER_OCTAVE);
+      const midiFloat = 36 + b / 2 - tuneOff;
+      const nearest = Math.round(midiFloat);
+      const diff = midiFloat - nearest;
+      const gauss = Math.exp(-0.5 * (diff / 0.28) * (diff / 0.28));
+      if (gauss < 0.05) continue;
+
+      const pc = ((nearest % 12) + 12) % 12;
+      let freqWeight = 1.0;
+      if (freq < 75) freqWeight = 0.75;
+      else if (freq <= 360) freqWeight = 1.25;
+      else if (freq <= 620) freqWeight = 0.52;
+      else freqWeight = 0.18;
+
+      if (freq >= 70) {
+        const contrib = m * freqWeight * gauss;
+        fullRaw[pc] += contrib;
+        totalPower += contrib;
+      }
+
+      // Bass chroma: C2..C4 (65..265 Hz, b = 0..48)
+      if (freq >= 65 && freq <= 265) {
+        const bm = bassCqtMag && b < bassCqtMag.length ? bassCqtMag[b] : m;
+        const bassWeight = Math.pow(130 / Math.max(75, freq), 1.2);
+        bassRaw[pc] += bm * bassWeight * gauss;
+      }
+    }
+
+    const fullChroma = new Float32Array(12);
+    const bassChroma = new Float32Array(12);
+    if (totalPower > 1e-12) {
+      let bassSum = 0;
+      for (let c = 0; c < 12; c += 1) bassSum += bassRaw[c];
+      for (let c = 0; c < 12; c += 1) {
+        fullChroma[c] = Math.log1p(14 * (fullRaw[c] / totalPower));
+        bassChroma[c] = bassSum > 1e-12 ? Math.log1p(14 * (bassRaw[c] / bassSum)) : 0;
+      }
+      l2Normalize(fullChroma);
+      l2Normalize(bassChroma);
+    }
+
+    return { fullChroma, bassChroma, energy: totalPower };
+  }
+
+  // ==================== CHORD TEMPLATES (36 STANDARD / 120 EXTENDED + N) ====================
+  function buildChordTemplates(includeExtended) {
     const templates = [];
     const families = [
       { suffix: '', quality: 'Major', intervals: [0, 4, 7], penalty: 0 },
       { suffix: 'm', quality: 'Minor', intervals: [0, 3, 7], penalty: 0 },
       { suffix: '7', quality: 'Dominant 7th', intervals: [0, 4, 7, 10], penalty: 0.068 }
     ];
+    if (includeExtended) {
+      families.push(
+        { suffix: 'maj7', quality: 'Major 7th', intervals: [0, 4, 7, 11], penalty: 0.036 },
+        { suffix: 'm7', quality: 'Minor 7th', intervals: [0, 3, 7, 10], penalty: 0.034 },
+        { suffix: 'sus2', quality: 'Suspended 2nd', intervals: [0, 2, 7], penalty: 0.030 },
+        { suffix: 'sus4', quality: 'Suspended 4th', intervals: [0, 5, 7], penalty: 0.030 },
+        { suffix: 'dim', quality: 'Diminished', intervals: [0, 3, 6], penalty: 0.035 },
+        { suffix: 'aug', quality: 'Augmented', intervals: [0, 4, 8], penalty: 0.042 },
+        { suffix: 'add9', quality: 'Add9', intervals: [0, 4, 7, 2], penalty: 0.040 }
+      );
+    }
 
     families.forEach((fam) => {
       for (let rootPc = 0; rootPc < 12; rootPc += 1) {
@@ -397,9 +621,14 @@
     return templates;
   }
 
-  const CHORD_TEMPLATES = buildChordTemplates();
+  const CHORD_TEMPLATES = buildChordTemplates(false); // 36 standard chords
+  const EXTENDED_CHORD_TEMPLATES = buildChordTemplates(true); // 120 extended chords
   const NUM_CHORDS = CHORD_TEMPLATES.length; // 36
   const STATE_NONE = NUM_CHORDS; // 36 = 'N' (silence / non-chord)
+
+  function getTemplatesForVocabulary(vocabulary) {
+    return vocabulary === 'extended' ? EXTENDED_CHORD_TEMPLATES : CHORD_TEMPLATES;
+  }
 
   function dotProduct12(a, b) {
     let s = 0;
@@ -409,8 +638,11 @@
     return s;
   }
 
-  function scoreFrameAgainstTemplates(fullChroma, bassChroma, keyBoostVec) {
-    const scores = new Float32Array(NUM_CHORDS + 1);
+  function scoreFrameAgainstTemplates(fullChroma, bassChroma, keyBoostVec, templatesOpt, allowSlashBass) {
+    const templates = templatesOpt || CHORD_TEMPLATES;
+    const numCh = templates.length;
+    const stateNone = numCh;
+    const scores = new Float32Array(numCh + 1);
     let maxChordScore = -Infinity;
 
     // Monophonic Vocal Guard: a real chord frame has 3+ pitch classes sharing energy
@@ -440,59 +672,142 @@
       }
     }
 
-    for (let c = 0; c < NUM_CHORDS; c += 1) {
-      const tmpl = CHORD_TEMPLATES[c];
+    for (let c = 0; c < numCh; c += 1) {
+      const tmpl = templates[c];
       const chromaSim = dotProduct12(fullChroma, tmpl.vec);
-      const bassSim = bassChroma[tmpl.rootPc];
+      let bassSim = bassChroma[tmpl.rootPc];
+      if (allowSlashBass && tmpl.intervals.length >= 3) {
+        // Allow strong chord-tone inversions (e.g. G/B, D/F#, C/E) without penalizing the parent triad
+        const thirdPc = (tmpl.rootPc + tmpl.intervals[1]) % 12;
+        const fifthPc = (tmpl.rootPc + tmpl.intervals[2]) % 12;
+        const invBass = Math.max(bassChroma[thirdPc] * 0.88, bassChroma[fifthPc] * 0.84);
+        if (invBass > bassSim) bassSim = invBass;
+      }
       const prior = keyBoostVec ? keyBoostVec[c] : 0;
       const sc = polyWeight * (0.76 * chromaSim + 0.24 * bassSim - tmpl.penalty) + prior;
       scores[c] = sc;
       if (sc > maxChordScore) maxChordScore = sc;
     }
 
-    scores[STATE_NONE] = maxChordScore > 0.35 ? maxChordScore - 0.35 : 0.42;
+    scores[stateNone] = maxChordScore > 0.15 ? maxChordScore - 0.25 : 0.05;
     return scores;
   }
 
-  function viterbiDecodeChords(frameScores, frameIsSilent, changePenalty) {
+  const harmonicTransCache = new Map();
+
+  /**
+   * Builds a music-theory transition adjustment matrix (S x S) for Viterbi decoding:
+   * lowers transition penalty for Circle-of-Fifths (V->I, IV->I, ii->V), relative major/minor,
+   * and stepwise diatonic progressions, while slightly discouraging distant chromatic jumps.
+   */
+  function getHarmonicTransitionAdj(templates) {
+    const numCh = templates.length;
+    if (harmonicTransCache.has(numCh)) return harmonicTransCache.get(numCh);
+    const S = numCh + 1;
+    const adj = new Float32Array(S * S);
+
+    for (let p = 0; p < numCh; p += 1) {
+      const tp = templates[p];
+      const pIsMin = tp.suffix === 'm' || tp.suffix === 'm7';
+      const row = p * S;
+      for (let s = 0; s < numCh; s += 1) {
+        if (p === s) continue;
+        const ts = templates[s];
+        const sIsMin = ts.suffix === 'm' || ts.suffix === 'm7';
+        const diff = (ts.rootPc - tp.rootPc + 12) % 12;
+
+        let delta = 0;
+        if (diff === 5 || diff === 7) {
+          // Circle of Fifths: V->I (diff 5), I->V (diff 7), ii->V (diff 5), IV->I (diff 7)
+          delta = 0.075;
+        } else if ((diff === 9 && !pIsMin && sIsMin) || (diff === 3 && pIsMin && !sIsMin)) {
+          // Relative Major <-> Relative Minor (e.g., C <-> Am, G <-> Em)
+          delta = 0.07;
+        } else if (diff === 8 && pIsMin && !sIsMin) {
+          // Pop/Ballad vi -> IV (e.g., Am -> F, Em -> C)
+          delta = 0.07;
+        } else if (diff === 2 || diff === 10) {
+          // Whole-step motion (IV->V, vi->V, bVII->I)
+          delta = 0.045;
+        } else if (diff === 4 || diff === 8) {
+          // Mediant / submediant motion (I->iii, vi->IV, I->vi)
+          delta = 0.035;
+        } else if (diff === 0) {
+          // Same root quality change (e.g. G -> G7, D -> Dm)
+          delta = 0.05;
+        } else if (diff === 6 || diff === 1 || diff === 11) {
+          // Tritone / semitone distant chromatic jump
+          delta = -0.07;
+        }
+        adj[row + s] = delta;
+      }
+    }
+
+    harmonicTransCache.set(numCh, adj);
+    return adj;
+  }
+
+  function viterbiDecodeChords(frameScores, frameIsSilent, changePenalty, templatesOpt, useHarmonicTrans) {
     const T = frameScores.length;
     if (T === 0) return [];
-    const S = NUM_CHORDS + 1;
+    const templates = templatesOpt || CHORD_TEMPLATES;
+    const numCh = templates.length;
+    const S = numCh + 1;
+    const stateNone = numCh;
     const pen = changePenalty !== undefined ? changePenalty : 0.65;
+    const harmonicAdj = useHarmonicTrans ? getHarmonicTransitionAdj(templates) : null;
 
     const dp = new Float32Array(S);
     const nextDp = new Float32Array(S);
-    const back = new Uint8Array(T * S);
+    const back = new Uint16Array(T * S);
 
     for (let s = 0; s < S; s += 1) {
-      dp[s] = frameIsSilent[0] ? (s === STATE_NONE ? 1.0 : -2.0) : frameScores[0][s];
+      dp[s] = frameIsSilent[0] ? (s === stateNone ? 1.0 : -2.0) : frameScores[0][s];
     }
 
     for (let t = 1; t < T; t += 1) {
-      let bestPrevVal = -Infinity;
-      let bestPrevIdx = 0;
-      for (let p = 0; p < S; p += 1) {
-        if (dp[p] > bestPrevVal) {
-          bestPrevVal = dp[p];
-          bestPrevIdx = p;
-        }
-      }
-
       const silent = frameIsSilent[t];
       const fs = frameScores[t];
-      for (let s = 0; s < S; s += 1) {
-        const stayScore = dp[s];
-        const switchScore = bestPrevVal - pen;
-        let prevBest;
-        if (stayScore >= switchScore) {
-          nextDp[s] = stayScore;
-          back[t * S + s] = s;
-        } else {
-          nextDp[s] = switchScore;
-          back[t * S + s] = bestPrevIdx;
+
+      if (!harmonicAdj) {
+        let bestPrevVal = -Infinity;
+        let bestPrevIdx = 0;
+        for (let p = 0; p < S; p += 1) {
+          if (dp[p] > bestPrevVal) {
+            bestPrevVal = dp[p];
+            bestPrevIdx = p;
+          }
         }
-        const emit = silent ? (s === STATE_NONE ? 1.2 : -2.0) : fs[s];
-        nextDp[s] += emit;
+        for (let s = 0; s < S; s += 1) {
+          const stayScore = dp[s];
+          const switchScore = bestPrevVal - pen;
+          if (stayScore >= switchScore) {
+            nextDp[s] = stayScore;
+            back[t * S + s] = s;
+          } else {
+            nextDp[s] = switchScore;
+            back[t * S + s] = bestPrevIdx;
+          }
+          const emit = silent ? (s === stateNone ? 1.2 : -2.0) : fs[s];
+          nextDp[s] += emit;
+        }
+      } else {
+        // Harmonic Viterbi: full O(S^2) with Circle-of-Fifths transition bias
+        for (let s = 0; s < S; s += 1) {
+          let bestVal = dp[s];
+          let bestP = s;
+          for (let p = 0; p < S; p += 1) {
+            if (p === s) continue;
+            const cand = dp[p] - pen + harmonicAdj[p * S + s];
+            if (cand > bestVal) {
+              bestVal = cand;
+              bestP = p;
+            }
+          }
+          const emit = silent ? (s === stateNone ? 1.2 : -2.0) : fs[s];
+          nextDp[s] = bestVal + emit;
+          back[t * S + s] = bestP;
+        }
       }
 
       dp.set(nextDp);
@@ -516,8 +831,10 @@
     return path;
   }
 
-  function mergePathToSegments(path, frameDurationSec, frameScores, minSegSec) {
+  function mergePathToSegments(path, frameDurationSec, frameScores, minSegSec, templatesOpt, cellBoundsSec) {
     if (!path.length) return [];
+    const templates = templatesOpt || CHORD_TEMPLATES;
+    const stateNone = templates.length;
     const glitchThreshold = typeof minSegSec === 'number' && minSegSec > 0 ? minSegSec : 0.35;
     const raw = [];
     let startIdx = 0;
@@ -530,16 +847,18 @@
         for (let k = startIdx; k < i; k += 1) {
           sumScore += frameScores[k][currState];
         }
-        const tmpl = currState === STATE_NONE ? null : CHORD_TEMPLATES[currState];
+        const tmpl = currState === stateNone ? null : templates[currState];
+        const sSec = cellBoundsSec ? cellBoundsSec[startIdx].startSec : startIdx * frameDurationSec;
+        const eSec = cellBoundsSec ? cellBoundsSec[i - 1].endSec : i * frameDurationSec;
         raw.push({
           stateIdx: currState,
           symbol: tmpl ? tmpl.symbol : 'N',
           rootPc: tmpl ? tmpl.rootPc : -1,
           quality: tmpl ? tmpl.quality : 'None',
           suffix: tmpl ? tmpl.suffix : '',
-          startSec: Number((startIdx * frameDurationSec).toFixed(2)),
-          endSec: Number((i * frameDurationSec).toFixed(2)),
-          durationSec: Number((count * frameDurationSec).toFixed(2)),
+          startSec: Number(sSec.toFixed(2)),
+          endSec: Number(eSec.toFixed(2)),
+          durationSec: Number(Math.max(0, eSec - sSec).toFixed(2)),
           confidence: Math.max(0, Math.min(1, sumScore / count))
         });
         if (i < path.length) {
@@ -838,10 +1157,11 @@
     };
   }
 
-  function buildKeyPriorVector(keyRootPc, keyMode) {
-    const boost = new Float32Array(NUM_CHORDS);
-    for (let c = 0; c < NUM_CHORDS; c += 1) {
-      const tmpl = CHORD_TEMPLATES[c];
+  function buildKeyPriorVector(keyRootPc, keyMode, templatesOpt) {
+    const templates = templatesOpt || CHORD_TEMPLATES;
+    const boost = new Float32Array(templates.length);
+    for (let c = 0; c < templates.length; c += 1) {
+      const tmpl = templates[c];
       if (isChordDiatonicInKey(tmpl.rootPc, tmpl.suffix, keyRootPc, keyMode)) {
         boost[c] = 0.042;
         if (keyMode === 'minor' && ((tmpl.rootPc - keyRootPc + 12) % 12) === 7 && tmpl.suffix === '7') {
@@ -932,11 +1252,313 @@
   }
 
   /**
-   * Full offline audio analyzer:
-   * Takes mono/multi-channel Float32Array samples and sampleRate, returns key, BPM,
-   * chord timeline segments, per-frame chromagram, waveform peaks, and Capo suggestions.
+   * Ellis (2007) Dynamic Programming Beat Tracker operating on CQT spectral flux.
+   * Returns sorted beat timestamps in seconds.
    */
-  function analyzeAudioSamples(rawChannelsOrMono, origSampleRate, options) {
+  function trackBeats(cqtLogFrames, frameDurationSec, bpmHint) {
+    const T = cqtLogFrames ? cqtLogFrames.length : 0;
+    if (T < 12 || !frameDurationSec) return [];
+    const bpm = Math.max(60, Math.min(180, bpmHint || 90));
+    const period = 60 / bpm / frameDurationSec;
+    if (period < 2 || T < period * 2.5) return [];
+
+    // Half-wave rectified CQT spectral flux onset envelope
+    const onset = new Float32Array(T);
+    let maxOnset = 0;
+    for (let t = 1; t < T; t += 1) {
+      const cur = cqtLogFrames[t];
+      const prev = cqtLogFrames[t - 1];
+      let flux = 0;
+      const nBins = Math.min(cur.length, prev.length);
+      for (let b = 0; b < nBins; b += 1) {
+        const d = cur[b] - prev[b];
+        if (d > 0) flux += d;
+      }
+      onset[t] = flux;
+      if (flux > maxOnset) maxOnset = flux;
+    }
+    if (maxOnset > 1e-6) {
+      for (let t = 0; t < T; t += 1) onset[t] /= maxOnset;
+    }
+
+    const cumScore = new Float32Array(T);
+    const backlink = new Int32Array(T);
+    backlink.fill(-1);
+
+    const minLag = Math.max(2, Math.round(period * 0.5));
+    const maxLag = Math.max(minLag + 1, Math.round(period * 2.0));
+    const tightness = 80; // Keeps tempo steady while allowing natural rubato
+
+    for (let t = 0; t < T; t += 1) {
+      let bestPrev = -1;
+      let bestVal = 0;
+      const pStart = Math.max(0, t - maxLag);
+      const pEnd = t - minLag;
+      for (let p = pStart; p <= pEnd; p += 1) {
+        const ratio = (t - p) / period;
+        const logErr = Math.log(ratio);
+        const val = cumScore[p] - tightness * logErr * logErr;
+        if (bestPrev < 0 || val > bestVal) {
+          bestVal = val;
+          bestPrev = p;
+        }
+      }
+      cumScore[t] = onset[t] + (bestPrev >= 0 ? bestVal : 0);
+      backlink[t] = bestPrev;
+    }
+
+    // Start backtrack from best beat in final period window
+    const tailStart = Math.max(0, T - Math.ceil(period * 1.25));
+    let bestLast = T - 1;
+    let bestLastVal = -Infinity;
+    for (let t = tailStart; t < T; t += 1) {
+      if (cumScore[t] > bestLastVal) {
+        bestLastVal = cumScore[t];
+        bestLast = t;
+      }
+    }
+
+    const beatFrames = [];
+    let curr = bestLast;
+    while (curr >= 0) {
+      beatFrames.push(curr);
+      curr = backlink[curr];
+    }
+    beatFrames.reverse();
+    return beatFrames.map((f) => Number((f * frameDurationSec).toFixed(3)));
+  }
+
+  /**
+   * Builds contiguous beat-synchronous (or half-beat in 'fast' mode) grid cells
+   * covering [0, numFrames) so Viterbi snaps chord changes cleanly to musical beats.
+   */
+  function buildBeatSyncCells(numFrames, frameDurationSec, beatsSec, sensitivity, durationSec) {
+    if (!beatsSec || beatsSec.length < 4 || numFrames < 16) return null;
+    const rawMarks = [0];
+    for (let i = 0; i < beatsSec.length; i += 1) {
+      const f = Math.round(beatsSec[i] / frameDurationSec);
+      if (f > rawMarks[rawMarks.length - 1] && f < numFrames) {
+        rawMarks.push(f);
+      }
+    }
+    if (rawMarks[rawMarks.length - 1] < numFrames) rawMarks.push(numFrames);
+
+    const marks = [0];
+    const maxCellSec = sensitivity === 'fast' ? 0.36 : 0.72;
+    for (let i = 0; i < rawMarks.length - 1; i += 1) {
+      const a = rawMarks[i];
+      const b = rawMarks[i + 1];
+      const span = b - a;
+      const spanSec = span * frameDurationSec;
+      if ((sensitivity === 'fast' && span >= 4) || (spanSec > maxCellSec && span >= 4)) {
+        const mid = a + (span >> 1);
+        if (mid > marks[marks.length - 1] && mid < b) marks.push(mid);
+      }
+      if (b > marks[marks.length - 1]) marks.push(b);
+    }
+
+    const cells = [];
+    for (let i = 0; i < marks.length - 1; i += 1) {
+      const startFrame = marks[i];
+      const endFrame = marks[i + 1];
+      if (endFrame <= startFrame) continue;
+      cells.push({
+        startFrame,
+        endFrame,
+        startSec: startFrame * frameDurationSec,
+        endSec: Math.min(durationSec || endFrame * frameDurationSec, endFrame * frameDurationSec)
+      });
+    }
+    return cells.length >= 4 ? cells : null;
+  }
+
+  function poolChromasByCells(frameChromas, cells, frameIsSilent) {
+    const out = new Array(cells.length);
+    for (let i = 0; i < cells.length; i += 1) {
+      const { startFrame, endFrame } = cells[i];
+      const vec = new Float32Array(12);
+      let count = 0;
+      for (let f = startFrame; f < endFrame; f += 1) {
+        if (frameIsSilent[f]) continue;
+        const fc = frameChromas[f];
+        for (let c = 0; c < 12; c += 1) vec[c] += fc[c];
+        count += 1;
+      }
+      if (count > 0) {
+        l2Normalize(vec);
+      }
+      out[i] = vec;
+    }
+    return out;
+  }
+
+  function poolScoresByCells(frameScores, cells, frameIsSilent) {
+    const S = frameScores[0].length;
+    const out = new Array(cells.length);
+    for (let i = 0; i < cells.length; i += 1) {
+      const { startFrame, endFrame } = cells[i];
+      const avg = new Float32Array(S);
+      let count = 0;
+      for (let f = startFrame; f < endFrame; f += 1) {
+        if (frameIsSilent[f]) continue;
+        const fs = frameScores[f];
+        for (let s = 0; s < S; s += 1) avg[s] += fs[s];
+        count += 1;
+      }
+      if (count > 0) {
+        for (let s = 0; s < S; s += 1) avg[s] /= count;
+      } else {
+        avg[S - 1] = 1.0;
+      }
+      out[i] = avg;
+    }
+    return out;
+  }
+
+  /**
+   * Sliding-window local key estimator to handle mid-song key modulations (e.g. +1/+2 semitones).
+   * Returns per-cell key prior vectors and detected local key sections.
+   */
+  function computeLocalKeyPriors(cellChromas, cellBassChromas, pass1Segments, cellBounds, templates, globalKeyInfo) {
+    const totalDur = cellBounds.length ? cellBounds[cellBounds.length - 1].endSec : 0;
+    const globalPrior = buildKeyPriorVector(globalKeyInfo.key.rootPc, globalKeyInfo.key.mode, templates);
+    if (totalDur < 22 || cellChromas.length < 24) {
+      return {
+        cellPriors: cellChromas.map(() => globalPrior),
+        localKeys: [{ startSec: 0, endSec: Number(totalDur.toFixed(2)), key: globalKeyInfo.key }]
+      };
+    }
+
+    const winSec = 16;
+    const hopSec = 6;
+    const windows = [];
+    for (let wStart = 0; wStart < totalDur - 4; wStart += hopSec) {
+      const wEnd = Math.min(totalDur, wStart + winSec);
+      const wChroma = new Float32Array(12);
+      const wBass = new Float32Array(12);
+      let cnt = 0;
+      for (let i = 0; i < cellBounds.length; i += 1) {
+        const mid = 0.5 * (cellBounds[i].startSec + cellBounds[i].endSec);
+        if (mid >= wStart && mid < wEnd) {
+          for (let c = 0; c < 12; c += 1) {
+            wChroma[c] += cellChromas[i][c];
+            wBass[c] += cellBassChromas[i][c];
+          }
+          cnt += 1;
+        }
+      }
+      if (cnt < 4) continue;
+      l2Normalize(wChroma);
+      l2Normalize(wBass);
+      const wSegs = pass1Segments.filter((s) => s.endSec > wStart && s.startSec < wEnd && s.symbol !== 'N');
+      const wKeyInfo = detectKeyFromChromaAndChords(wChroma, wBass, wSegs);
+      const globCand = wKeyInfo.candidates.find(
+        (c) => c.rootPc === globalKeyInfo.key.rootPc && c.mode === globalKeyInfo.key.mode
+      );
+      const globScore = globCand ? globCand.rawScore : wKeyInfo.key.rawScore - 0.35;
+      const isModulated =
+        (wKeyInfo.key.rootPc !== globalKeyInfo.key.rootPc || wKeyInfo.key.mode !== globalKeyInfo.key.mode) &&
+        wKeyInfo.key.rawScore - globScore >= 0.16 &&
+        wKeyInfo.key.confidence >= 0.32;
+
+      const chosenKey = isModulated ? wKeyInfo.key : globalKeyInfo.key;
+      windows.push({
+        startSec: wStart,
+        endSec: wEnd,
+        key: chosenKey,
+        prior: isModulated ? buildKeyPriorVector(chosenKey.rootPc, chosenKey.mode, templates) : globalPrior
+      });
+    }
+
+    if (!windows.length) {
+      return {
+        cellPriors: cellChromas.map(() => globalPrior),
+        localKeys: [{ startSec: 0, endSec: Number(totalDur.toFixed(2)), key: globalKeyInfo.key }]
+      };
+    }
+
+    const cellPriors = cellBounds.map((cb) => {
+      const mid = 0.5 * (cb.startSec + cb.endSec);
+      let bestWin = windows[0];
+      let bestDist = Infinity;
+      for (let w = 0; w < windows.length; w += 1) {
+        const wMid = 0.5 * (windows[w].startSec + windows[w].endSec);
+        const d = Math.abs(mid - wMid);
+        if (d < bestDist) {
+          bestDist = d;
+          bestWin = windows[w];
+        }
+      }
+      return bestWin.prior;
+    });
+
+    // Compress consecutive windows with same key
+    const localKeys = [];
+    for (let w = 0; w < windows.length; w += 1) {
+      const cur = windows[w];
+      const prev = localKeys[localKeys.length - 1];
+      if (prev && prev.key.rootPc === cur.key.rootPc && prev.key.mode === cur.key.mode) {
+        prev.endSec = Number(Math.max(prev.endSec, cur.endSec).toFixed(2));
+      } else {
+        localKeys.push({
+          startSec: Number(cur.startSec.toFixed(2)),
+          endSec: Number(cur.endSec.toFixed(2)),
+          key: cur.key
+        });
+      }
+    }
+
+    return { cellPriors, localKeys };
+  }
+
+  /**
+   * Detects strong chord-tone bass inversions (e.g. G/B, D/F#, C/E) for each segment
+   * using the CQT bass chromagram.
+   */
+  function annotateSlashBass(segments, frameBassChromas, frameDurationSec, templates, preferFlats) {
+    if (!segments || !segments.length || !frameBassChromas || !frameBassChromas.length) return segments;
+    return segments.map((seg) => {
+      if (seg.symbol === 'N' || seg.rootPc < 0) return seg;
+      const tmpl = templates[seg.stateIdx];
+      if (!tmpl || !tmpl.intervals || tmpl.intervals.length < 3) return seg;
+
+      const f0 = Math.max(0, Math.floor(seg.startSec / frameDurationSec));
+      const f1 = Math.min(frameBassChromas.length, Math.max(f0 + 1, Math.ceil(seg.endSec / frameDurationSec)));
+      const avgB = new Float32Array(12);
+      for (let f = f0; f < f1; f += 1) {
+        const bc = frameBassChromas[f];
+        for (let c = 0; c < 12; c += 1) avgB[c] += bc[c];
+      }
+      l2Normalize(avgB);
+
+      const rootBass = avgB[tmpl.rootPc];
+      let bestAltPc = -1;
+      let bestAltVal = 0;
+      for (let i = 1; i < tmpl.intervals.length; i += 1) {
+        const altPc = (tmpl.rootPc + tmpl.intervals[i]) % 12;
+        if (avgB[altPc] > bestAltVal) {
+          bestAltVal = avgB[altPc];
+          bestAltPc = altPc;
+        }
+      }
+
+      if (bestAltPc >= 0 && bestAltVal >= 0.62 && bestAltVal >= rootBass * 1.42) {
+        const bassNote = preferFlats ? NOTE_FLAT[bestAltPc] : NOTE_SHARP[bestAltPc];
+        return Object.assign({}, seg, {
+          symbol: `${seg.symbol}/${bassNote}`,
+          bassPc: bestAltPc,
+          bassNote
+        });
+      }
+      return seg;
+    });
+  }
+
+  /**
+   * Extracts CQT (144 bins, C2..B7, 24 bins/oct), tuning offset, dual chromas,
+   * BPM, beat grid, and waveform peaks. Shared by both CQT-DSP and ONNX/WASM engines.
+   */
+  function extractCQTFeatures(rawChannelsOrMono, origSampleRate, options) {
     const opts = options || {};
     const sensitivity = opts.sensitivity === 'fast' ? 'fast' : 'standard';
     const wantVocalReduce = opts.vocalReduce !== false;
@@ -945,8 +1567,8 @@
     const mono = downsampleToMono(channels, origSampleRate || targetRate, targetRate);
     const durationSec = Number((mono.length / targetRate).toFixed(2));
 
-    // Stereo Mid/Side Vocal Attenuation: cancels center-panned lead vocals (300-1600 Hz)
-    // while keeping center bass (< 260 Hz) and stereo instruments intact.
+    // Stereo Mid/Side Vocal Attenuation: cancels center-panned lead vocals (>145 Hz)
+    // while keeping center bass (<=105 Hz) and stereo instruments intact.
     let side = null;
     let vocalReduced = false;
     let sideScale = 1.0;
@@ -964,122 +1586,133 @@
       }
     }
 
-    const fftSize = 4096;
-    const hopSize = 1024; // ~0.09288s per frame (2x finer time resolution for half-bar chord splits)
+    const fftSize = 8192; // 1.345 Hz/bin at 11025 Hz -> crisp C2 bass CQT resolution
+    const hopSize = 1024; // ~0.09288s per frame
     const frameDurationSec = hopSize / targetRate;
+    const halfFft = fftSize >> 1;
+    const kernel = getCQTKernel(targetRate, fftSize);
 
+    // Center-pad signal by fftSize/2 on both sides so frame f is centered at exact time f * frameDurationSec
+    const paddedMono = new Float32Array(mono.length + fftSize);
+    paddedMono.set(mono, halfFft);
+    let paddedSide = null;
+    if (side) {
+      paddedSide = new Float32Array(side.length + fftSize);
+      paddedSide.set(side, halfFft);
+    }
+
+    const numFrames = Math.max(1, Math.floor(mono.length / hopSize));
     const reBuf = new Float32Array(fftSize);
     const imBuf = new Float32Array(fftSize);
     const magMonoBuf = new Float32Array((fftSize >> 1) + 1);
     const magSideBuf = side ? new Float32Array((fftSize >> 1) + 1) : null;
-    const binHz = targetRate / fftSize;
+    const cqtMonoBuf = new Float32Array(CQT_NUM_BINS);
+    const cqtSideBuf = side ? new Float32Array(CQT_NUM_BINS) : null;
+    const tuningStep = Math.max(1, Math.floor(numFrames / 60));
+    const kMaxT = Math.min(fftSize >> 1, Math.ceil(1250 / (targetRate / fftSize)) + 2);
 
-    const frameRms = [];
+    const frameRms = new Array(numFrames);
+    const cqtMagFrames = new Array(numFrames);
+    const cqtLogFrames = new Array(numFrames);
+    const cqtBassFrames = new Array(numFrames);
     const tuningSampleMags = [];
-    const tuningSampleSilent = [];
-    const maxBinsToStore = Math.min((fftSize >> 1) + 1, Math.ceil(1650 / binHz) + 2);
-    const frameEffMags = [];
-    const frameBassMags = [];
-
+    const tuningSampleFrameIdx = [];
     let maxRms = 0;
-    const buildEffectiveFrameMag = (monoSlice, sideSlice) => {
-      computeMagnitudeSpectrum(monoSlice, fftSize, reBuf, imBuf, magMonoBuf);
-      const effMag = new Float32Array(maxBinsToStore);
-      const bassMag = sideSlice ? new Float32Array(Math.min(maxBinsToStore, Math.ceil(280 / binHz) + 2)) : null;
 
-      if (sideSlice && magSideBuf) {
+    for (let f = 0; f < numFrames; f += 1) {
+      const centerSample = f * hopSize;
+      const offset = centerSample;
+
+      // Measure RMS over the local ~2048-sample region around the frame center
+      const rmsStart = Math.max(0, centerSample - 1024);
+      const rmsEnd = Math.min(mono.length, centerSample + 1024);
+      let sumSq = 0;
+      for (let i = rmsStart; i < rmsEnd; i += 1) {
+        const v = mono[i];
+        sumSq += v * v;
+      }
+      const rms = rmsEnd > rmsStart ? Math.sqrt(sumSq / (rmsEnd - rmsStart)) : 0;
+      if (rms > maxRms) maxRms = rms;
+      frameRms[f] = rms;
+
+      // Hann-windowed 8192-pt FFT -> 144-bin Constant-Q filterbank
+      const monoSlice = paddedMono.subarray(offset, offset + fftSize);
+      computeMagnitudeSpectrum(monoSlice, fftSize, reBuf, imBuf, magMonoBuf);
+      computeCQTFromMagnitudeSpectrum(magMonoBuf, kernel, cqtMonoBuf);
+
+      if (f % tuningStep === 0 && !side) {
+        tuningSampleMags.push(magMonoBuf.slice(0, kMaxT + 1));
+        tuningSampleFrameIdx.push(f);
+      }
+
+      const effCqt = new Float32Array(CQT_NUM_BINS);
+      const logCqt = new Float32Array(CQT_NUM_BINS);
+      let bassCqt = null;
+
+      if (paddedSide && magSideBuf && cqtSideBuf) {
+        const sideSlice = paddedSide.subarray(offset, offset + fftSize);
         computeMagnitudeSpectrum(sideSlice, fftSize, reBuf, imBuf, magSideBuf);
-        for (let k = 0; k < maxBinsToStore; k += 1) {
-          const f = k * binHz;
-          const mm = magMonoBuf[k];
-          const ms = Math.min(mm * 1.45, magSideBuf[k] * sideScale);
-          if (k < bassMag.length) {
-            // Keep sub/instrument bass (<105 Hz, E1-G#2) 100% mono; by 145 Hz (D3) strongly reduce
-            // center-panned male vocal fundamentals (D3=147Hz, E3=165Hz, F#3=185Hz).
-            if (f <= 105) {
-              bassMag[k] = mm;
+        computeCQTFromMagnitudeSpectrum(magSideBuf, kernel, cqtSideBuf);
+
+        if (f % tuningStep === 0) {
+          tuningSampleMags.push(magSideBuf.slice(0, kMaxT + 1));
+          tuningSampleFrameIdx.push(f);
+        }
+
+        bassCqt = new Float32Array(49);
+        for (let b = 0; b < CQT_NUM_BINS; b += 1) {
+          const fk = kernel.freqs[b];
+          const mm = cqtMonoBuf[b];
+          const ms = Math.min(mm * 1.45, cqtSideBuf[b] * sideScale);
+          if (b < 49) {
+            if (fk <= 105) {
+              bassCqt[b] = mm;
             } else {
-              const bBlend = Math.min(1, (f - 105) / 40);
-              bassMag[k] = mm * (1 - 0.88 * bBlend) + ms * (0.88 * bBlend);
+              const bBlend = Math.min(1, (fk - 105) / 40);
+              bassCqt[b] = mm * (1 - 0.92 * bBlend) + ms * (0.92 * bBlend);
             }
           }
-          if (f <= 105) {
-            effMag[k] = mm;
+          if (fk <= 105) {
+            effCqt[b] = mm;
           } else {
-            const blend = f >= 145 ? 1.0 : (f - 105) / 40;
-            const vocalReducedMag = 0.08 * mm + 0.92 * ms;
-            effMag[k] = mm * (1 - blend) + vocalReducedMag * blend;
+            const blend = fk >= 145 ? 1.0 : (fk - 105) / 40;
+            // Suppress center-only vocal spikes aggressively when mono >> side
+            const centerDom = mm > ms * 2.5 ? 0.015 : 0.05;
+            const vrMag = centerDom * mm + (1 - centerDom) * ms;
+            effCqt[b] = mm * (1 - blend) + vrMag * blend;
           }
+          logCqt[b] = Math.log(effCqt[b] + 1e-6);
         }
       } else {
-        for (let k = 0; k < maxBinsToStore; k += 1) {
-          effMag[k] = magMonoBuf[k];
+        for (let b = 0; b < CQT_NUM_BINS; b += 1) {
+          const v = cqtMonoBuf[b];
+          effCqt[b] = v;
+          logCqt[b] = Math.log(v + 1e-6);
         }
       }
-      return { effMag, bassMag };
-    };
 
-    for (let offset = 0; offset + fftSize <= mono.length; offset += hopSize) {
-      const slice = mono.subarray(offset, offset + fftSize);
-      const sideSlice = side ? side.subarray(offset, offset + fftSize) : null;
-      let sumSq = 0;
-      for (let i = 0; i < slice.length; i += 1) {
-        sumSq += slice[i] * slice[i];
-      }
-      const rms = Math.sqrt(sumSq / slice.length);
-      if (rms > maxRms) maxRms = rms;
-      frameRms.push(rms);
-
-      const { effMag, bassMag } = buildEffectiveFrameMag(slice, sideSlice);
-      frameEffMags.push(effMag);
-      frameBassMags.push(bassMag);
-      tuningSampleMags.push(effMag);
-    }
-
-    // Handle very short audio (< fftSize) gracefully
-    if (frameEffMags.length === 0 && mono.length > 512) {
-      const padded = new Float32Array(fftSize);
-      padded.set(mono.subarray(0, Math.min(mono.length, fftSize)));
-      let sidePadded = null;
-      if (side) {
-        sidePadded = new Float32Array(fftSize);
-        sidePadded.set(side.subarray(0, Math.min(side.length, fftSize)));
-      }
-      let sumSq = 0;
-      for (let i = 0; i < mono.length; i += 1) sumSq += mono[i] * mono[i];
-      const rms = Math.sqrt(sumSq / mono.length);
-      maxRms = rms;
-      frameRms.push(rms);
-
-      const { effMag, bassMag } = buildEffectiveFrameMag(padded, sidePadded);
-      frameEffMags.push(effMag);
-      frameBassMags.push(bassMag);
-      tuningSampleMags.push(effMag);
+      cqtMagFrames[f] = effCqt;
+      cqtLogFrames[f] = logCqt;
+      cqtBassFrames[f] = bassCqt;
     }
 
     const silenceGate = Math.max(0.002, maxRms * 0.045);
     const frameIsSilent = frameRms.map((r) => r < silenceGate);
-    for (let i = 0; i < frameIsSilent.length; i += 1) tuningSampleSilent.push(frameIsSilent[i]);
+    const tuningSampleSilent = tuningSampleFrameIdx.map((idx) => frameIsSilent[idx]);
 
-    // Auto-calibrate recording tuning offset (handles A4=432Hz or tape speed drift)
+    // Auto-calibrate global tuning deviation from A4=440Hz
     const tuningOffsetSemitones = estimateTuningOffsetSemitones(tuningSampleMags, targetRate, fftSize, tuningSampleSilent);
     const tuningCents = Math.round(tuningOffsetSemitones * 100);
 
-    const rawFrameChromas = new Array(frameEffMags.length);
-    const rawFrameBassChromas = new Array(frameEffMags.length);
-    for (let f = 0; f < frameEffMags.length; f += 1) {
-      const resEff = computeFrameChroma(frameEffMags[f], targetRate, fftSize, tuningOffsetSemitones);
-      rawFrameChromas[f] = resEff.fullChroma;
-      if (frameBassMags[f]) {
-        const resBass = computeFrameChroma(frameBassMags[f], targetRate, fftSize, tuningOffsetSemitones);
-        rawFrameBassChromas[f] = resBass.bassChroma;
-      } else {
-        rawFrameBassChromas[f] = resEff.bassChroma;
-      }
+    const rawFrameChromas = new Array(numFrames);
+    const rawFrameBassChromas = new Array(numFrames);
+    for (let f = 0; f < numFrames; f += 1) {
+      const res = computeChromaFromCQT(cqtMagFrames[f], tuningOffsetSemitones, cqtBassFrames[f]);
+      rawFrameChromas[f] = res.fullChroma;
+      rawFrameBassChromas[f] = res.bassChroma;
     }
 
-    // Temporal harmonic median smoothing (lightweight HPSS): kills 1-2 frame drum hits
-    // while keeping razor-sharp boundaries for half-bar chord changes.
+    // Temporal harmonic median smoothing (lightweight HPSS): suppresses drum hits while preserving chord edges
     const medianWin = sensitivity === 'fast' ? 3 : 5;
     const frameChromas = applyTemporalMedianChroma(rawFrameChromas, medianWin);
     const frameBassChromas = applyTemporalMedianChroma(rawFrameBassChromas, medianWin);
@@ -1088,7 +1721,7 @@
     const avgChroma = new Float32Array(12);
     const avgBassChroma = new Float32Array(12);
     let weightSum = 0;
-    for (let f = 0; f < frameChromas.length; f += 1) {
+    for (let f = 0; f < numFrames; f += 1) {
       if (frameIsSilent[f]) continue;
       const w = frameRms[f];
       weightSum += w;
@@ -1102,25 +1735,150 @@
       l2Normalize(avgBassChroma);
     }
 
-    const pass1Penalty = sensitivity === 'fast' ? 0.46 : 0.88;
-    const pass2Penalty = sensitivity === 'fast' ? 0.50 : 0.92;
+    const bpm = estimateTempo(side || mono, targetRate);
+    const beatsSec = trackBeats(cqtLogFrames, frameDurationSec, bpm);
+    const waveformPeaks = Array.from(computeWaveformPeaks(mono, 140));
+
+    return {
+      targetRate,
+      durationSec,
+      frameDurationSec,
+      numFrames,
+      vocalReduced,
+      tuningOffsetSemitones,
+      tuningCents,
+      frameRms,
+      frameIsSilent,
+      cqtMagFrames,
+      cqtLogFrames,
+      frameChromas,
+      frameBassChromas,
+      avgChroma,
+      avgBassChroma,
+      bpm,
+      beatsSec,
+      waveformPeaks
+    };
+  }
+
+  /**
+   * Full offline audio analyzer (v3):
+   * CQT 144-bin -> (DSP Template Scorer OR External ONNX Neural Scorer)
+   * -> Beat-Synchronous Pooling -> Harmonic Viterbi (2-pass + Local Key Modulation)
+   * -> Optional Extended Vocabulary & Slash Chord Bass Annotation.
+   */
+  function analyzeAudioSamples(rawChannelsOrMono, origSampleRate, options) {
+    const opts = options || {};
+    const sensitivity = opts.sensitivity === 'fast' ? 'fast' : 'standard';
+    const vocabulary = opts.vocabulary === 'extended' ? 'extended' : 'standard';
+    const wantBeatSync = opts.beatSync !== false;
+    const wantSlashChords =
+      typeof opts.detectSlashChords === 'boolean' ? opts.detectSlashChords : vocabulary === 'extended';
+    const templates = getTemplatesForVocabulary(vocabulary);
+    const externalScores = Array.isArray(opts.externalFrameScores) ? opts.externalFrameScores : null;
+
+    const feat = opts.precomputedFeatures || extractCQTFeatures(rawChannelsOrMono, origSampleRate, opts);
+    const {
+      targetRate,
+      durationSec,
+      frameDurationSec,
+      numFrames,
+      vocalReduced,
+      tuningCents,
+      frameIsSilent,
+      frameChromas,
+      frameBassChromas,
+      avgChroma,
+      avgBassChroma,
+      bpm,
+      beatsSec,
+      waveformPeaks,
+      cqtLogFrames
+    } = feat;
+
+    // Optional Beat-Synchronous grid pooling (snaps chord boundaries to musical beats/half-beats)
+    const beatCells = wantBeatSync
+      ? buildBeatSyncCells(numFrames, frameDurationSec, beatsSec, sensitivity, durationSec)
+      : null;
+
+    const useCells = Boolean(beatCells);
+    const gridChromas = useCells ? poolChromasByCells(frameChromas, beatCells, frameIsSilent) : frameChromas;
+    const gridBassChromas = useCells ? poolChromasByCells(frameBassChromas, beatCells, frameIsSilent) : frameBassChromas;
+    const gridSilent = useCells
+      ? beatCells.map((c) => {
+          let silentCnt = 0;
+          for (let f = c.startFrame; f < c.endFrame; f += 1) {
+            if (frameIsSilent[f]) silentCnt += 1;
+          }
+          return silentCnt >= (c.endFrame - c.startFrame) * 0.75;
+        })
+      : frameIsSilent;
+    const cellBounds = useCells
+      ? beatCells
+      : frameChromas.map((_, idx) => ({
+          startSec: idx * frameDurationSec,
+          endSec: Math.min(durationSec, (idx + 1) * frameDurationSec)
+        }));
+
+    // Scale Viterbi transition penalty inversely with frames-per-cell so beat-sync has consistent stiffness per second
+    const avgCellFrames = useCells ? numFrames / beatCells.length : 1;
+    const cellScale = useCells ? Math.max(0.16, Math.min(1.0, 1.15 / Math.max(1, avgCellFrames))) : 1.0;
+    const pass1Penalty = (sensitivity === 'fast' ? 0.44 : 0.84) * cellScale;
+    const pass2Penalty = (sensitivity === 'fast' ? 0.48 : 0.88) * cellScale;
     const minSegSec = sensitivity === 'fast' ? 0.22 : 0.34;
 
-    // Pass 1 Viterbi decode (no key prior)
-    const pass1Scores = frameChromas.map((fc, idx) => scoreFrameAgainstTemplates(fc, frameBassChromas[idx], null));
-    const pass1Path = viterbiDecodeChords(pass1Scores, frameIsSilent, pass1Penalty);
-    const pass1Segments = mergePathToSegments(pass1Path, frameDurationSec, pass1Scores, minSegSec);
+    // Frame/cell scoring: use external ONNX neural scores if provided, else CQT-DSP template scorer
+    const hasValidExternal =
+      externalScores && externalScores.length === numFrames && externalScores[0] && externalScores[0].length === templates.length + 1;
+    const engineUsed = hasValidExternal ? opts.engineName || 'onnx-hybrid' : 'cqt-dsp';
 
-    // Detect global key using chroma + bass + chord sequence
+    const pass1Scores = hasValidExternal
+      ? useCells
+        ? poolScoresByCells(externalScores, beatCells, frameIsSilent)
+        : externalScores
+      : gridChromas.map((fc, idx) =>
+          scoreFrameAgainstTemplates(fc, gridBassChromas[idx], null, templates, wantSlashChords)
+        );
+
+    // Pass 1: Harmonic Viterbi (no key prior)
+    const pass1Path = viterbiDecodeChords(pass1Scores, gridSilent, pass1Penalty, templates, true);
+    const pass1Segments = mergePathToSegments(pass1Path, frameDurationSec, pass1Scores, minSegSec, templates, cellBounds);
+
+    // Global key + sliding-window Local Key (handles mid-song modulations)
     const keyInfo = detectKeyFromChromaAndChords(avgChroma, avgBassChroma, pass1Segments);
+    const { cellPriors, localKeys } = computeLocalKeyPriors(
+      gridChromas,
+      gridBassChromas,
+      pass1Segments,
+      cellBounds,
+      templates,
+      keyInfo
+    );
 
-    // Pass 2 Viterbi decode with gentle diatonic prior from detected key
-    const keyPrior = buildKeyPriorVector(keyInfo.key.rootPc, keyInfo.key.mode);
-    const pass2Scores = frameChromas.map((fc, idx) => scoreFrameAgainstTemplates(fc, frameBassChromas[idx], keyPrior));
-    const pass2Path = viterbiDecodeChords(pass2Scores, frameIsSilent, pass2Penalty);
-    let segments = mergePathToSegments(pass2Path, frameDurationSec, pass2Scores, minSegSec);
+    // Pass 2: Harmonic Viterbi with local key diatonic prior
+    const pass2Scores = hasValidExternal
+      ? pass1Scores.map((sc, idx) => {
+          const boosted = new Float32Array(sc.length);
+          const pr = cellPriors[idx];
+          for (let c = 0; c < templates.length; c += 1) {
+            boosted[c] = sc[c] + (pr ? pr[c] * 0.65 : 0);
+          }
+          boosted[templates.length] = sc[templates.length];
+          return boosted;
+        })
+      : gridChromas.map((fc, idx) =>
+          scoreFrameAgainstTemplates(fc, gridBassChromas[idx], cellPriors[idx], templates, wantSlashChords)
+        );
 
-    // Trim trailing 'N' silence if small or keep meaningful chords cleanly annotated
+    const pass2Path = viterbiDecodeChords(pass2Scores, gridSilent, pass2Penalty, templates, true);
+    let segments = mergePathToSegments(pass2Path, frameDurationSec, pass2Scores, minSegSec, templates, cellBounds);
+
+    // Optional slash chord bass annotation (G/B, D/F#, C/E...)
+    if (wantSlashChords) {
+      segments = annotateSlashBass(segments, frameBassChromas, frameDurationSec, templates, keyInfo.key.preferFlats);
+    }
+
+    // Trim short 'N' silences & annotate Roman numerals + harmonic function
     segments = segments
       .filter((s) => s.symbol !== 'N' || s.durationSec >= 0.6)
       .map((s) => {
@@ -1146,22 +1904,26 @@
       }
     });
 
-    const bpm = estimateTempo(mono, targetRate);
-    const waveformPeaks = Array.from(computeWaveformPeaks(mono, 140));
     const capoSuggestions = suggestCapoPositions(uniqueChords, keyInfo.key.rootPc, keyInfo.key.mode);
     const diatonicInfo = Data ? Data.getKeyDiatonicChords(keyInfo.key.rootPc, keyInfo.key.mode) : null;
 
-    return {
+    const result = {
       durationSec,
       bpm,
+      beatsSec,
       sampleRate: targetRate,
       frameDurationSec,
       tuningCents,
       vocalReduced,
       sensitivity,
+      vocabulary,
+      beatSync: useCells,
+      slashChordsEnabled: wantSlashChords,
+      engine: engineUsed,
       key: keyInfo.key,
       relativeKey: keyInfo.relativeKey,
       keyCandidates: keyInfo.candidates,
+      localKeys,
       segments,
       uniqueChords,
       capoSuggestions,
@@ -1172,6 +1934,10 @@
       frameBassChromas: frameBassChromas.map((a) => Array.from(a)),
       waveformPeaks
     };
+    if (opts.includeCqt) {
+      result.cqtLogFrames = cqtLogFrames;
+    }
+    return result;
   }
 
   // ==================== YOUTUBE & HOPAMCHUAN URL HELPERS ====================
@@ -1791,6 +2557,10 @@
       this.recordedChunks = [];
       this.recordedSamples = 0;
       this.recordedSec = 0;
+      this.noiseFloor = 0.004;
+      this.currentChordIdx = -1;
+      this.pendingChordIdx = -1;
+      this.pendingChordHits = 0;
     }
 
     async _attachStream(stream, sourceKind) {
@@ -2006,7 +2776,14 @@
         sumSq += this.timeBuf[i] * this.timeBuf[i];
       }
       const rms = Math.sqrt(sumSq / this.timeBuf.length);
-      if (rms < 0.008) {
+      // Adaptive noise floor: slowly tracks quiet background level
+      if (rms < this.noiseFloor * 1.8) {
+        this.noiseFloor = this.noiseFloor * 0.92 + rms * 0.08;
+      } else {
+        this.noiseFloor = Math.max(0.0025, this.noiseFloor * 0.995 + rms * 0.005);
+      }
+      const silenceGate = Math.max(0.006, Math.min(0.035, this.noiseFloor * 2.2));
+      if (rms < silenceGate) {
         if (typeof this.opts.onUpdate === 'function') {
           this.opts.onUpdate({
             silent: true,
@@ -2035,29 +2812,61 @@
 
       const scores = scoreFrameAgainstTemplates(fullChroma, bassChroma, null);
       this.recentScores.push(scores);
-      if (this.recentScores.length > 3) this.recentScores.shift();
+      if (this.recentScores.length > 4) this.recentScores.shift();
 
       let bestIdx = 0;
       let bestVal = -Infinity;
+      let currVal = -Infinity;
       for (let c = 0; c < NUM_CHORDS; c += 1) {
         let avgS = 0;
         for (let r = 0; r < this.recentScores.length; r += 1) {
           avgS += this.recentScores[r][c];
         }
         avgS /= this.recentScores.length;
+        if (c === this.currentChordIdx) currVal = avgS;
         if (avgS > bestVal) {
           bestVal = avgS;
           bestIdx = c;
         }
       }
 
-      const tmpl = CHORD_TEMPLATES[bestIdx];
+      // Stability hysteresis: switch chord only if clearly stronger (+0.075) or confirmed on 2 consecutive steps
+      let chosenIdx = bestIdx;
+      let chosenVal = bestVal;
+      if (this.currentChordIdx >= 0 && bestIdx !== this.currentChordIdx) {
+        if (bestVal - currVal >= 0.075) {
+          this.currentChordIdx = bestIdx;
+          this.pendingChordIdx = -1;
+          this.pendingChordHits = 0;
+        } else {
+          if (this.pendingChordIdx === bestIdx) {
+            this.pendingChordHits += 1;
+          } else {
+            this.pendingChordIdx = bestIdx;
+            this.pendingChordHits = 1;
+          }
+          if (this.pendingChordHits >= 2) {
+            this.currentChordIdx = bestIdx;
+            this.pendingChordIdx = -1;
+            this.pendingChordHits = 0;
+          } else {
+            chosenIdx = this.currentChordIdx;
+            chosenVal = currVal;
+          }
+        }
+      } else {
+        this.currentChordIdx = bestIdx;
+        this.pendingChordIdx = -1;
+        this.pendingChordHits = 0;
+      }
+
+      const tmpl = CHORD_TEMPLATES[chosenIdx];
       this.currentChord = {
         symbol: tmpl.symbol,
         rootPc: tmpl.rootPc,
         suffix: tmpl.suffix,
         quality: tmpl.quality,
-        confidence: Math.max(0, Math.min(1, bestVal))
+        confidence: Math.max(0, Math.min(1, chosenVal))
       };
 
       const lastHist = this.chordHistory[this.chordHistory.length - 1];
@@ -2098,11 +2907,23 @@
   const exported = {
     fftRadix2,
     computeMagnitudeSpectrum,
+    applyLowPassBiquad4thOrder,
     downsampleToMono,
     estimateTuningOffsetSemitones,
     applyTemporalMedianChroma,
     computeFrameChroma,
+    CQT_FMIN,
+    CQT_OCTAVES,
+    CQT_BINS_PER_OCTAVE,
+    CQT_NUM_BINS,
+    getCQTKernel,
+    computeCQTFrame,
+    computeChromaFromCQT,
     CHORD_TEMPLATES,
+    EXTENDED_CHORD_TEMPLATES,
+    getTemplatesForVocabulary,
+    trackBeats,
+    extractCQTFeatures,
     analyzeAudioSamples,
     detectKeyFromChromaAndChords,
     estimateTempo,

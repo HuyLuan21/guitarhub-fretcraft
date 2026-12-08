@@ -368,7 +368,7 @@ def extract_youtube_audio_file(watch_url: str, out_dir: str) -> Tuple[pathlib.Pa
     out_template = str(pathlib.Path(out_dir) / 'audio.%(ext)s')
     cmd = [ytdlp, '--no-playlist', '--no-warnings', '--max-filesize', '30M', '-o', out_template]
     if ffmpeg:
-        cmd.extend(['-x', '--audio-format', 'wav', '--postprocessor-args', 'ffmpeg:-ac 1 -ar 22050'])
+        cmd.extend(['-x', '--audio-format', 'wav', '--postprocessor-args', 'ffmpeg:-ac 2 -ar 22050'])
     else:
         cmd.extend(['-f', 'bestaudio[ext=m4a]/bestaudio'])
     cmd.append(watch_url)

@@ -313,4 +313,138 @@ test('DSP v2 auto-calibrates detuned recordings (A4 ≈ 432 Hz / -32 cents) and 
   assert.ok(acc >= 0.80, `Expected >=80% accuracy on detuned track, got ${(acc * 100).toFixed(1)}%`);
 });
 
+test('DSP v3 Butterworth anti-aliasing LPF suppresses >Nyquist tone before decimation to 11025 Hz', () => {
+  const sr = 44100;
+  const len = 44100;
+  // 9000 Hz tone is well above 11025/2 = 5512.5 Hz Nyquist; should be strongly attenuated
+  const hiTone = makeSine(9000, sr, len);
+  const loTone = makeSine(440, sr, len);
+  const dsHi = Analyzer.downsampleToMono([hiTone], sr, 11025);
+  const dsLo = Analyzer.downsampleToMono([loTone], sr, 11025);
+
+  let hiSq = 0;
+  let loSq = 0;
+  for (let i = 200; i < dsHi.length; i += 1) {
+    hiSq += dsHi[i] * dsHi[i];
+    loSq += dsLo[i] * dsLo[i];
+  }
+  const hiRms = Math.sqrt(hiSq / (dsHi.length - 200));
+  const loRms = Math.sqrt(loSq / (dsLo.length - 200));
+  assert.ok(loRms > 0.4, `Passband 440Hz should remain strong, got rms=${loRms.toFixed(3)}`);
+  assert.ok(hiRms < 0.08, `Stopband 9000Hz should be strongly attenuated before decimation, got rms=${hiRms.toFixed(4)}`);
+});
+
+test('DSP v3 144-bin CQT resolves adjacent bass semitones E2 (82.41 Hz) vs F2 (87.31 Hz)', () => {
+  const sr = 11025;
+  const fftSize = 8192;
+  const e2 = makeSine(82.4069, sr, fftSize); // MIDI 40 -> CQT bin 8 (4 semitones above C2 * 2)
+  const f2 = makeSine(87.3071, sr, fftSize); // MIDI 41 -> CQT bin 10 (5 semitones above C2 * 2)
+  const cqtE = Analyzer.computeCQTFrame(e2, sr, fftSize);
+  const cqtF = Analyzer.computeCQTFrame(f2, sr, fftSize);
+
+  const argmax = (arr) => {
+    let best = 0;
+    for (let i = 1; i < arr.length; i += 1) if (arr[i] > arr[best]) best = i;
+    return best;
+  };
+  assert.equal(cqtE.length, 144);
+  assert.equal(argmax(cqtE), 8, `Expected E2 peak at CQT bin 8, got ${argmax(cqtE)}`);
+  assert.equal(argmax(cqtF), 10, `Expected F2 peak at CQT bin 10, got ${argmax(cqtF)}`);
+});
+
+test('DSP v3 Beat-Sync tracks rhythmic beats and detects Extended chords + Slash chord inversions', () => {
+  const sr = 11025;
+  const segDur = 2.0;
+  const segSamples = Math.floor(sr * segDur);
+  // Synthesize 4 clean chords: Cmaj7 (C-E-G-B), Am7 (A-C-E-G), Dsus4 (D-G-A), G/B (strong B2 bass + G-B-D)
+  const chordSpecs = [
+    { notes: [261.63, 329.63, 392.0, 246.94], bass: 130.81, bassAmp: 0.34 }, // Cmaj7
+    { notes: [220.0, 261.63, 329.63, 196.0], bass: 110.0, bassAmp: 0.34 },   // Am7 (open G3=196Hz)
+    { notes: [293.66, 392.0, 440.0], bass: 146.83, bassAmp: 0.34 },          // Dsus4 (D-G-A)
+    { notes: [246.94, 293.66, 392.0, 587.33], bass: 123.47, bassAmp: 0.42 }  // G/B (strong B2 bass)
+  ];
+  const out = new Float32Array(chordSpecs.length * segSamples);
+  chordSpecs.forEach((spec, idx) => {
+    const base = idx * segSamples;
+    for (let i = 0; i < segSamples; i += 1) {
+      const t = i / sr;
+      // Add gentle 120 BPM beat envelope so Beat-Sync activates
+      const beatEnv = 0.55 + 0.45 * Math.exp(-((t % 0.5) * 6));
+      let v = spec.bassAmp * Math.sin(2 * Math.PI * spec.bass * t);
+      for (let k = 0; k < spec.notes.length; k += 1) {
+        v += ((1 - spec.bassAmp) / spec.notes.length) * Math.sin(2 * Math.PI * spec.notes[k] * t);
+      }
+      out[base + i] = v * beatEnv * 0.7;
+    }
+  });
+
+  const res = Analyzer.analyzeAudioSamples([out], sr, {
+    vocabulary: 'extended',
+    beatSync: true,
+    detectSlashChords: true
+  });
+  assert.equal(res.vocabulary, 'extended');
+  assert.ok(Array.isArray(res.beatsSec) && res.beatsSec.length >= 6, `Expected tracked beats, got ${res.beatsSec.length}`);
+  const syms = res.segments.map((s) => s.symbol);
+  assert.ok(syms.includes('Cmaj7'), `Expected Cmaj7 in ${syms.join(', ')}`);
+  assert.ok(syms.includes('Am7'), `Expected Am7 in ${syms.join(', ')}`);
+  assert.ok(syms.includes('Dsus4'), `Expected Dsus4 in ${syms.join(', ')}`);
+  assert.ok(syms.includes('G/B'), `Expected slash chord G/B in ${syms.join(', ')}`);
+});
+
+test('DSP v3 Local Key adapts to mid-song key modulation (+2 semitones: C Major -> D Major)', () => {
+  const sr = 22050;
+  // 12 bars total (~30s at 96 BPM): 6 bars in C major, then modulates up +2 semitones to D major
+  const chords = ['C', 'G', 'Am', 'F', 'C', 'G', 'D', 'A', 'Bm', 'G', 'D', 'A'];
+  const synth = Analyzer.synthesizeDemoAudio(chords, 96, sr);
+  const res = Analyzer.analyzeAudioSamples([synth.samples], sr, { beatSync: true });
+  assert.ok(res.localKeys && res.localKeys.length >= 1, 'Should produce localKeys metadata');
+  const barDur = (60 / 96) * 4;
+  const acc = measureChordFrameAccuracy(res.segments, chords, barDur);
+  assert.ok(
+    acc >= 0.80,
+    `Expected >=80% chord accuracy across C->D modulation, got ${(acc * 100).toFixed(1)}% (${res.segments.map((s) => s.symbol).join(' -> ')})`
+  );
+});
+
+test('ONNX Plug-in Engine maps BTC 25/170-class logits and feeds externalFrameScores into Beat-Sync Harmonic Viterbi', () => {
+  const OnnxMod = require('../js/onnx-chord-engine.js');
+  const stdTemplates = Analyzer.getTemplatesForVocabulary('standard');
+  const extTemplates = Analyzer.getTemplatesForVocabulary('extended');
+
+  // Test BTC 25-class mapping: class 7 = G major, class 16 = Em (12 + 4), class 24 = N
+  const logits25 = new Float32Array(25);
+  logits25[7] = 8.0; // G major
+  const mapped25 = OnnxMod.mapModelFrameToTemplateScores(logits25, 0, 25, stdTemplates);
+  const gIdx = stdTemplates.findIndex((t) => t.symbol === 'G');
+  assert.ok(mapped25[gIdx] > 0.95, `Expected G major prob > 0.95 from BTC-25, got ${mapped25[gIdx]}`);
+
+  // Test BTC 170-class mapping: root 0 (C) * 14 + 8 (maj7) = class 8 -> Cmaj7
+  const logits170 = new Float32Array(170);
+  logits170[8] = 9.0; // Cmaj7
+  const mapped170 = OnnxMod.mapModelFrameToTemplateScores(logits170, 0, 170, extTemplates);
+  const cmaj7Idx = extTemplates.findIndex((t) => t.symbol === 'Cmaj7');
+  assert.ok(mapped170[cmaj7Idx] > 0.95, `Expected Cmaj7 prob > 0.95 from BTC-170, got ${mapped170[cmaj7Idx]}`);
+
+  // Verify externalFrameScores plug-in path in analyzeAudioSamples
+  const synth = Analyzer.synthesizeDemoAudio(['C', 'G', 'Am', 'F'], 96, 22050);
+  const feat = Analyzer.extractCQTFeatures([synth.samples], 22050, {});
+  const cIdx = stdTemplates.findIndex((t) => t.symbol === 'C');
+  const amIdx = stdTemplates.findIndex((t) => t.symbol === 'Am');
+  const fakeOnnxScores = feat.cqtLogFrames.map((_, f) => {
+    const v = new Float32Array(stdTemplates.length + 1);
+    const half = feat.numFrames >> 1;
+    v[f < half ? cIdx : amIdx] = 0.95;
+    return v;
+  });
+  const res = Analyzer.analyzeAudioSamples([synth.samples], 22050, {
+    precomputedFeatures: feat,
+    externalFrameScores: fakeOnnxScores,
+    engineName: 'onnx-wasm'
+  });
+  assert.equal(res.engine, 'onnx-wasm');
+  assert.deepEqual(res.uniqueChords, ['C', 'Am']);
+});
+
+
 

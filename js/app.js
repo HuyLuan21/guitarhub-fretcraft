@@ -92,6 +92,14 @@
     analyzerLoopB: null,
     analyzerSensitivity: 'standard', // 'standard' | 'fast'
     analyzerVocalReduce: true,
+    analyzerVocabulary: 'standard', // 'standard' | 'extended'
+    analyzerBeatSync: true,
+    analyzerUseOnnx: false,
+    analyzerOnnxUrl: './models/btc_chord_int8.onnx',
+    analyzerOnnxLoaded: false,
+    analyzerOnnxProvider: '',
+    analyzerOnnxLabel: '',
+    analyzerOnnxStatus: 'Engine: CQT-DSP (Default)',
     analyzerRawChannels: null,
     analyzerRawSampleRate: 22050,
     analyzerSourceNode: null,
@@ -3287,7 +3295,7 @@
     }
   }
 
-  function finalizeYouTubeCapture() {
+  async function finalizeYouTubeCapture() {
     if (!Analyzer || !ytListener) return;
     const rec = ytListener.getRecordedAudio();
     if (!rec || rec.durationSec < 1.0) {
@@ -3303,7 +3311,7 @@
     state.analyzerActiveDemoId = '';
     state.analyzerFileName = state.ytTitle || `YouTube (${state.ytVideoId})`;
     state.analyzerAudioBuffer = createAudioBufferFromMono(rec.samples, rec.sampleRate);
-    state.analyzerAudioRes = runAnalyzerOnChannels([rec.samples], rec.sampleRate);
+    state.analyzerAudioRes = await runAnalyzerOnChannelsAsync([rec.samples], rec.sampleRate);
     state.analyzerOffsetSec = 0;
     state.analyzerCapo = 0;
     state.analyzerLoopA = null;
@@ -3411,7 +3419,7 @@
       state.analyzerActiveDemoId = '';
       state.analyzerFileName = resolvedTitle;
       state.analyzerAudioBuffer = decoded;
-      state.analyzerAudioRes = runAnalyzerOnChannels(channels, decoded.sampleRate);
+      state.analyzerAudioRes = await runAnalyzerOnChannelsAsync(channels, decoded.sampleRate);
       state.analyzerOffsetSec = 0;
       state.analyzerCapo = 0;
       state.analyzerLoopA = null;
@@ -3583,29 +3591,195 @@
     };
   }
 
-  function runAnalyzerOnChannels(channels, sampleRate) {
-    state.analyzerRawChannels = channels;
-    state.analyzerRawSampleRate = sampleRate || 22050;
-    return Analyzer.analyzeAudioSamples(channels, state.analyzerRawSampleRate, {
-      sensitivity: state.analyzerSensitivity,
-      vocalReduce: state.analyzerVocalReduce
+  let analyzerWorker = null;
+  let analyzerWorkerFailed = false;
+  let analyzerWorkerSeq = 0;
+  const analyzerWorkerPending = new Map();
+  let mainThreadOnnxEngine = null;
+
+  function getAnalyzerWorker() {
+    if (analyzerWorkerFailed || typeof Worker === 'undefined') return null;
+    if (analyzerWorker) return analyzerWorker;
+    try {
+      const w = new Worker('./js/analyzer-worker.js');
+      w.onmessage = (ev) => {
+        const msg = ev.data || {};
+        const pending = analyzerWorkerPending.get(msg.id);
+        if (!pending) return;
+        analyzerWorkerPending.delete(msg.id);
+        if (msg.ok) pending.resolve(msg);
+        else pending.reject(new Error(msg.error || 'Worker analysis error'));
+      };
+      w.onerror = () => {
+        analyzerWorkerFailed = true;
+        analyzerWorker = null;
+        analyzerWorkerPending.forEach((p) => p.reject(new Error('Analyzer worker failed')));
+        analyzerWorkerPending.clear();
+      };
+      analyzerWorker = w;
+      return w;
+    } catch (_) {
+      analyzerWorkerFailed = true;
+      return null;
+    }
+  }
+
+  function postToAnalyzerWorker(payload, transferables) {
+    const w = getAnalyzerWorker();
+    if (!w) return Promise.reject(new Error('Worker unavailable'));
+    return new Promise((resolve, reject) => {
+      const id = ++analyzerWorkerSeq;
+      analyzerWorkerPending.set(id, { resolve, reject });
+      w.postMessage(Object.assign({ id }, payload), transferables || []);
     });
   }
 
-  function reanalyzeCurrentAudio() {
+  function updateOnnxStatusUI() {
+    const statusEl = $('an-onnx-status');
+    const disableBtn = $('an-onnx-disable-btn');
+    if (statusEl) statusEl.textContent = state.analyzerOnnxStatus;
+    if (disableBtn) disableBtn.classList.toggle('fc-hidden', !state.analyzerOnnxLoaded);
+  }
+
+  async function loadAnalyzerOnnxModel(source, label) {
+    const isVi = state.lang === 'vi';
+    state.analyzerOnnxStatus = isVi
+      ? `Đang nạp model ONNX (${label || 'model.onnx'})...`
+      : `Loading ONNX model (${label || 'model.onnx'})...`;
+    updateOnnxStatusUI();
+
+    try {
+      let info = null;
+      const w = getAnalyzerWorker();
+      if (w) {
+        const transfer = source instanceof ArrayBuffer ? [source] : [];
+        const resp = await postToAnalyzerWorker({ type: 'load_onnx', source, label }, transfer);
+        info = resp.info;
+      } else if (window.FretCraftOnnxEngine) {
+        if (!mainThreadOnnxEngine) {
+          mainThreadOnnxEngine = new window.FretCraftOnnxEngine.OnnxChordEngine();
+        }
+        info = await mainThreadOnnxEngine.loadModel(source, label);
+      } else {
+        throw new Error('ONNX engine script not loaded');
+      }
+
+      state.analyzerOnnxLoaded = true;
+      state.analyzerUseOnnx = true;
+      state.analyzerOnnxProvider = (info && info.provider) || 'wasm';
+      state.analyzerOnnxLabel = (info && info.modelLabel) || label || 'model.onnx';
+      state.analyzerOnnxStatus = isVi
+        ? `AI ONNX sẵn sàng (${state.analyzerOnnxProvider.toUpperCase()}) · ${state.analyzerOnnxLabel}`
+        : `ONNX AI Ready (${state.analyzerOnnxProvider.toUpperCase()}) · ${state.analyzerOnnxLabel}`;
+      updateOnnxStatusUI();
+      if (state.analyzerRawChannels) {
+        await reanalyzeCurrentAudio();
+      }
+    } catch (err) {
+      state.analyzerOnnxLoaded = false;
+      state.analyzerUseOnnx = false;
+      state.analyzerOnnxStatus = isVi
+        ? `Lỗi nạp ONNX: ${err.message || err} (đang dùng CQT-DSP)`
+        : `ONNX load error: ${err.message || err} (using CQT-DSP)`;
+      updateOnnxStatusUI();
+    }
+  }
+
+  async function unloadAnalyzerOnnxModel() {
+    try {
+      if (analyzerWorker) {
+        await postToAnalyzerWorker({ type: 'unload_onnx' });
+      }
+    } catch (_) {}
+    if (mainThreadOnnxEngine) mainThreadOnnxEngine.unload();
+    state.analyzerOnnxLoaded = false;
+    state.analyzerUseOnnx = false;
+    state.analyzerOnnxProvider = '';
+    state.analyzerOnnxLabel = '';
+    state.analyzerOnnxStatus = 'Engine: CQT-DSP (Default)';
+    updateOnnxStatusUI();
+    if (state.analyzerRawChannels) {
+      await reanalyzeCurrentAudio();
+    }
+  }
+
+  function buildAnalyzerOptions() {
+    return {
+      sensitivity: state.analyzerSensitivity,
+      vocalReduce: state.analyzerVocalReduce,
+      vocabulary: state.analyzerVocabulary,
+      beatSync: state.analyzerBeatSync,
+      detectSlashChords: state.analyzerVocabulary === 'extended',
+      useOnnx: state.analyzerUseOnnx && state.analyzerOnnxLoaded
+    };
+  }
+
+  function runAnalyzerOnChannels(channels, sampleRate) {
+    state.analyzerRawChannels = channels;
+    state.analyzerRawSampleRate = sampleRate || 22050;
+    return Analyzer.analyzeAudioSamples(channels, state.analyzerRawSampleRate, buildAnalyzerOptions());
+  }
+
+  async function runAnalyzerOnChannelsAsync(channels, sampleRate) {
+    state.analyzerRawChannels = channels;
+    state.analyzerRawSampleRate = sampleRate || 22050;
+    const opts = buildAnalyzerOptions();
+
+    const w = getAnalyzerWorker();
+    if (w) {
+      try {
+        // Clone channel arrays before sending to worker so main-thread AudioBuffer stays intact
+        const copies = channels.map((ch) => new Float32Array(ch));
+        const transfers = copies.map((c) => c.buffer);
+        const resp = await postToAnalyzerWorker(
+          { type: 'analyze', channels: copies, sampleRate: state.analyzerRawSampleRate, options: opts },
+          transfers
+        );
+        if (resp && resp.result) return resp.result;
+      } catch (_) {
+        // Fall through to main-thread execution gracefully
+      }
+    }
+
+    if (opts.useOnnx && mainThreadOnnxEngine && mainThreadOnnxEngine.isLoaded) {
+      try {
+        const feat = Analyzer.extractCQTFeatures(channels, state.analyzerRawSampleRate, opts);
+        const templates = Analyzer.getTemplatesForVocabulary(opts.vocabulary);
+        const extScores = await mainThreadOnnxEngine.scoreCQTFrames(feat.cqtLogFrames, templates);
+        return Analyzer.analyzeAudioSamples(
+          channels,
+          state.analyzerRawSampleRate,
+          Object.assign({}, opts, {
+            precomputedFeatures: feat,
+            externalFrameScores: extScores,
+            engineName: `onnx-${mainThreadOnnxEngine.provider}`
+          })
+        );
+      } catch (_) {
+        // Fallback to CQT-DSP
+      }
+    }
+
+    return Analyzer.analyzeAudioSamples(channels, state.analyzerRawSampleRate, opts);
+  }
+
+  async function reanalyzeCurrentAudio() {
     if (!Analyzer || !state.analyzerRawChannels) return;
-    state.analyzerAudioRes = runAnalyzerOnChannels(state.analyzerRawChannels, state.analyzerRawSampleRate);
+    const statusEl = $('analyzer-audio-status');
+    if (statusEl) {
+      statusEl.textContent = state.lang === 'vi' ? 'Đang phân tích CQT / Hợp âm...' : 'Analyzing CQT & chords...';
+    }
+    state.analyzerAudioRes = await runAnalyzerOnChannelsAsync(state.analyzerRawChannels, state.analyzerRawSampleRate);
     state.analyzerStatusText = t('anStatusDone', {
       file: state.analyzerFileName || 'Audio',
       dur: state.analyzerAudioRes.durationSec.toFixed(1),
       count: state.analyzerAudioRes.segments.length
     });
-    const statusEl = $('analyzer-audio-status');
     if (statusEl) statusEl.textContent = state.analyzerStatusText;
     renderAnalyzerAudioResults();
   }
 
-  function runDemoTrack(demoId) {
+  async function runDemoTrack(demoId) {
     if (!Analyzer) return;
     const demo = Analyzer.DEMO_SONGS.find((d) => d.id === demoId) || Analyzer.DEMO_SONGS[0];
     pauseAnalyzerPlayback();
@@ -3614,7 +3788,7 @@
 
     const synth = Analyzer.synthesizeDemoAudio(demo.chords, demo.bpm, 22050);
     state.analyzerAudioBuffer = createAudioBufferFromMono(synth.samples, synth.sampleRate);
-    state.analyzerAudioRes = runAnalyzerOnChannels([synth.samples], synth.sampleRate);
+    state.analyzerAudioRes = await runAnalyzerOnChannelsAsync([synth.samples], synth.sampleRate);
     state.analyzerOffsetSec = 0;
     state.analyzerCapo = 0;
     state.analyzerLoopA = null;
@@ -3661,7 +3835,7 @@
       }
 
       state.analyzerAudioBuffer = decoded;
-      state.analyzerAudioRes = runAnalyzerOnChannels(channels, decoded.sampleRate);
+      state.analyzerAudioRes = await runAnalyzerOnChannelsAsync(channels, decoded.sampleRate);
       state.analyzerOffsetSec = 0;
       state.analyzerCapo = 0;
       state.analyzerLoopA = null;
@@ -3861,18 +4035,27 @@
 
     const sensSel = $('an-sensitivity-select');
     if (sensSel) sensSel.value = state.analyzerSensitivity;
+    const vocabSel = $('an-vocab-select');
+    if (vocabSel) vocabSel.value = state.analyzerVocabulary;
+    const beatBtn = $('an-beatsync-btn');
+    if (beatBtn) beatBtn.classList.toggle('is-selected', state.analyzerBeatSync);
     const vocBtn = $('an-vocal-reduce-btn');
     if (vocBtn) vocBtn.classList.toggle('is-selected', state.analyzerVocalReduce);
+    updateOnnxStatusUI();
+
     const dspBadge = $('an-dsp-info-badge');
     if (dspBadge) {
       const parts = [];
-      if (res.vocalReduced) parts.push(state.lang === 'vi' ? 'Đã lọc Vocal Stereo' : 'Stereo Vocal Cut ON');
+      parts.push(res.engine && res.engine.startsWith('onnx') ? `AI ${res.engine.toUpperCase()}` : 'CQT-DSP');
+      if (res.beatSync) parts.push('Beat-Sync');
+      if (res.vocabulary === 'extended') parts.push(state.lang === 'vi' ? 'Mở rộng + Bass đảo' : 'Extended + Slash');
+      if (res.vocalReduced) parts.push(state.lang === 'vi' ? 'Lọc Vocal Stereo' : 'Stereo Vocal Cut');
       if (res.tuningCents && Math.abs(res.tuningCents) >= 6) {
         const a4Hz = Math.round(440 * Math.pow(2, res.tuningCents / 1200));
         parts.push(`A4≈${a4Hz}Hz (${res.tuningCents > 0 ? '+' : ''}${res.tuningCents}c)`);
       }
       if (res.sensitivity === 'fast') {
-        parts.push(state.lang === 'vi' ? 'Chia nửa nhịp' : 'Half-Bar Mode');
+        parts.push(state.lang === 'vi' ? 'Chia nửa nhịp' : 'Half-Bar');
       }
       dspBadge.classList.toggle('fc-hidden', parts.length === 0);
       dspBadge.textContent = parts.join(' · ');
@@ -5290,6 +5473,42 @@
         state.analyzerVocalReduce = !state.analyzerVocalReduce;
         $('an-vocal-reduce-btn').classList.toggle('is-selected', state.analyzerVocalReduce);
         reanalyzeCurrentAudio();
+      });
+    }
+    if ($('an-vocab-select')) {
+      $('an-vocab-select').addEventListener('change', (e) => {
+        state.analyzerVocabulary = e.target.value === 'extended' ? 'extended' : 'standard';
+        reanalyzeCurrentAudio();
+      });
+    }
+    if ($('an-beatsync-btn')) {
+      $('an-beatsync-btn').addEventListener('click', () => {
+        state.analyzerBeatSync = !state.analyzerBeatSync;
+        $('an-beatsync-btn').classList.toggle('is-selected', state.analyzerBeatSync);
+        reanalyzeCurrentAudio();
+      });
+    }
+    if ($('an-onnx-load-url-btn')) {
+      $('an-onnx-load-url-btn').addEventListener('click', () => {
+        const urlInp = $('an-onnx-url');
+        const url = (urlInp && urlInp.value ? urlInp.value : state.analyzerOnnxUrl).trim();
+        if (!url) return;
+        state.analyzerOnnxUrl = url;
+        loadAnalyzerOnnxModel(url, url.split('/').pop() || 'model.onnx');
+      });
+    }
+    if ($('an-onnx-file-input')) {
+      $('an-onnx-file-input').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const buf = await file.arrayBuffer();
+        loadAnalyzerOnnxModel(buf, file.name);
+        e.target.value = '';
+      });
+    }
+    if ($('an-onnx-disable-btn')) {
+      $('an-onnx-disable-btn').addEventListener('click', () => {
+        unloadAnalyzerOnnxModel();
       });
     }
     if ($('an-send-jam-btn')) {
