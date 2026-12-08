@@ -769,6 +769,23 @@
       const silent = frameIsSilent[t];
       const fs = frameScores[t];
 
+      // Adaptive Viterbi Penalty: when dense drums/synth/vocals flatten chord score contrast
+      // (maxScore - meanScore < 0.32), scale transition penalty proportionally so chord changes
+      // still fire cleanly instead of sticking to one chord across a whole drop/chorus.
+      let contrastScale = 1.0;
+      if (!silent) {
+        let maxS = -Infinity;
+        let sumS = 0;
+        for (let c = 0; c < numCh; c += 1) {
+          const v = fs[c];
+          if (v > maxS) maxS = v;
+          sumS += v;
+        }
+        const contrast = maxS - sumS / Math.max(1, numCh);
+        contrastScale = Math.max(0.32, Math.min(1.0, contrast / 0.32));
+      }
+      const stepPen = pen * contrastScale;
+
       if (!harmonicAdj) {
         let bestPrevVal = -Infinity;
         let bestPrevIdx = 0;
@@ -780,7 +797,7 @@
         }
         for (let s = 0; s < S; s += 1) {
           const stayScore = dp[s];
-          const switchScore = bestPrevVal - pen;
+          const switchScore = bestPrevVal - stepPen;
           if (stayScore >= switchScore) {
             nextDp[s] = stayScore;
             back[t * S + s] = s;
@@ -792,13 +809,13 @@
           nextDp[s] += emit;
         }
       } else {
-        // Harmonic Viterbi: full O(S^2) with Circle-of-Fifths transition bias
+        // Harmonic Viterbi: full O(S^2) with contrast-scaled Circle-of-Fifths transition bias
         for (let s = 0; s < S; s += 1) {
           let bestVal = dp[s];
           let bestP = s;
           for (let p = 0; p < S; p += 1) {
             if (p === s) continue;
-            const cand = dp[p] - pen + harmonicAdj[p * S + s];
+            const cand = dp[p] - stepPen + harmonicAdj[p * S + s] * contrastScale;
             if (cand > bestVal) {
               bestVal = cand;
               bestP = p;
