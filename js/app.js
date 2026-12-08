@@ -100,6 +100,9 @@
     analyzerOnnxProvider: '',
     analyzerOnnxLabel: '',
     analyzerOnnxStatus: 'Engine: CQT-DSP (Default)',
+    analyzerTimelineView: 'grid', // 'grid' | 'strip'
+    analyzerBeatCells: [],
+    analyzerLastAutoScrollKey: '',
     analyzerRawChannels: null,
     analyzerRawSampleRate: 22050,
     analyzerSourceNode: null,
@@ -3890,6 +3893,50 @@
     renderAnalyzerTab();
   }
 
+  function buildAnalyzerBeatCells(res) {
+    if (!res || !res.durationSec) return [];
+    const dur = res.durationSec;
+    const segs = res.segments || [];
+    const bpm = Math.max(50, Math.min(200, res.bpm || 90));
+    const fallbackBeatDur = 60 / bpm;
+
+    let marks = [];
+    if (Array.isArray(res.beatsSec) && res.beatsSec.length >= 4) {
+      marks = res.beatsSec.filter((t) => t >= 0 && t < dur);
+      if (marks.length === 0 || marks[0] > fallbackBeatDur * 0.65) {
+        marks.unshift(0);
+      }
+    } else {
+      for (let t = 0; t < dur - 0.05; t += fallbackBeatDur) {
+        marks.push(t);
+      }
+    }
+    if (marks.length === 0) marks = [0];
+
+    const cells = [];
+    for (let i = 0; i < marks.length; i += 1) {
+      const startSec = marks[i];
+      const endSec = i + 1 < marks.length ? marks[i + 1] : dur;
+      if (endSec <= startSec + 0.02) continue;
+      const mid = 0.5 * (startSec + endSec);
+      const seg = segs.find((s) => mid >= s.startSec && mid < s.endSec) || segs[segs.length - 1] || null;
+      const symbol = seg ? seg.symbol : 'N';
+      const prevSym = cells.length > 0 ? cells[cells.length - 1].symbol : null;
+      cells.push({
+        beatIdx: cells.length,
+        barIdx: Math.floor(cells.length / 4),
+        beatInBar: cells.length % 4,
+        startSec,
+        endSec,
+        symbol,
+        roman: seg ? seg.roman : '—',
+        inKey: seg ? seg.inKey : true,
+        isChordStart: cells.length === 0 || symbol !== prevSym
+      });
+    }
+    return cells;
+  }
+
   function renderAnalyzerLiveVisuals() {
     const res = state.analyzerAudioRes;
     if (!res) return;
@@ -3924,12 +3971,83 @@
       }
     }
 
-    // Highlight active timeline chip
+    // Live Bar / Beat counter + 4-beat dots
+    const beatCells = state.analyzerBeatCells || [];
+    let activeBeatIdx = beatCells.findIndex((b) => curTime >= b.startSec && curTime < b.endSec);
+    if (activeBeatIdx < 0 && beatCells.length > 0) {
+      activeBeatIdx = curTime >= beatCells[beatCells.length - 1].startSec ? beatCells.length - 1 : 0;
+    }
+    const activeBeat = activeBeatIdx >= 0 ? beatCells[activeBeatIdx] : null;
+    const beatPill = $('an-live-beat-pill');
+    const beatDots = $('an-live-beat-dots');
+    if (beatPill && activeBeat) {
+      beatPill.classList.remove('fc-hidden');
+      beatPill.textContent = `Bar ${activeBeat.barIdx + 1} · ${activeBeat.beatInBar + 1}/4`;
+    }
+    if (beatDots && activeBeat) {
+      beatDots.classList.remove('fc-hidden');
+      Array.from(beatDots.children).forEach((dot, dIdx) => {
+        dot.classList.toggle('is-downbeat', dIdx === 0);
+        dot.classList.toggle('is-active', dIdx === activeBeat.beatInBar);
+      });
+    }
+
+    // Highlight active timeline beat cell (Grid mode) or progress card (Strip mode)
     const strip = $('an-timeline-strip');
     if (strip) {
-      Array.from(strip.children).forEach((el, idx) => {
-        el.classList.toggle('is-active', idx === activeIdx);
-      });
+      if (state.analyzerTimelineView === 'grid' && beatCells.length > 0) {
+        // Find next chord change beat within 1-2 beats ahead for look-ahead visual cue
+        let upcomingBeatIdx = -1;
+        if (activeBeatIdx >= 0) {
+          for (let k = activeBeatIdx + 1; k <= Math.min(beatCells.length - 1, activeBeatIdx + 2); k += 1) {
+            if (beatCells[k].isChordStart && beatCells[k].symbol !== 'N') {
+              upcomingBeatIdx = k;
+              break;
+            }
+          }
+        }
+        const activeBarIdx = activeBeat ? activeBeat.barIdx : -1;
+        strip.querySelectorAll('.fc-measure-box').forEach((box) => {
+          const bIdx = Number(box.getAttribute('data-bar-idx'));
+          box.classList.toggle('is-current-bar', bIdx === activeBarIdx);
+        });
+        strip.querySelectorAll('.fc-beat-cell').forEach((cell) => {
+          const cIdx = Number(cell.getAttribute('data-beat-idx'));
+          cell.classList.toggle('is-active', cIdx === activeBeatIdx);
+          cell.classList.toggle('is-upcoming', cIdx === upcomingBeatIdx);
+        });
+        const scrollKey = `bar:${activeBarIdx}`;
+        if (state.analyzerIsPlaying && activeBarIdx >= 0 && state.analyzerLastAutoScrollKey !== scrollKey) {
+          state.analyzerLastAutoScrollKey = scrollKey;
+          const activeBarEl = strip.querySelector(`.fc-measure-box[data-bar-idx="${activeBarIdx}"]`);
+          if (activeBarEl && typeof activeBarEl.scrollIntoView === 'function') {
+            activeBarEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          }
+        }
+      } else {
+        const chips = strip.querySelectorAll('.fc-timeline-chip');
+        chips.forEach((el, idx) => {
+          const isAct = idx === activeIdx;
+          el.classList.toggle('is-active', isAct);
+          const prog = el.querySelector('.fc-chip-progress');
+          if (prog) {
+            if (isAct && currSeg && currSeg.durationSec > 0) {
+              const pct = Math.max(0, Math.min(100, ((curTime - currSeg.startSec) / currSeg.durationSec) * 100));
+              prog.style.width = `${pct.toFixed(1)}%`;
+            } else {
+              prog.style.width = '0%';
+            }
+          }
+        });
+        const scrollKey = `seg:${activeIdx}`;
+        if (state.analyzerIsPlaying && activeIdx >= 0 && state.analyzerLastAutoScrollKey !== scrollKey) {
+          state.analyzerLastAutoScrollKey = scrollKey;
+          const activeChip = chips[activeIdx];
+          if (activeChip && typeof activeChip.scrollIntoView === 'function') {
+            activeChip.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          }
+        }
+      }
     }
 
     // Live Chromagram
@@ -4070,38 +4188,133 @@
     const capoSel = $('an-capo-select');
     if (capoSel) capoSel.value = String(state.analyzerCapo);
 
-    // Timeline chips
+    // Build beat-aligned cells for Beat Grid & live bar/beat counter
+    state.analyzerBeatCells = buildAnalyzerBeatCells(res);
+    state.analyzerLastAutoScrollKey = '';
+    const viewGridBtn = $('an-tl-view-grid');
+    const viewStripBtn = $('an-tl-view-strip');
+    if (viewGridBtn) viewGridBtn.classList.toggle('is-selected', state.analyzerTimelineView === 'grid');
+    if (viewStripBtn) viewStripBtn.classList.toggle('is-selected', state.analyzerTimelineView !== 'grid');
+
+    // Timeline host (Mode 1: 4-Beat Measure Grid | Mode 2: Proportional Progress Cards)
     const strip = $('an-timeline-strip');
     if (strip) {
       strip.innerHTML = '';
       const capo = Number(state.analyzerCapo) || 0;
-      res.segments.forEach((seg, idx) => {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.id = `an-seg-${idx}`;
-        chip.className = `fc-timeline-chip${!seg.inKey ? ' is-borrowed' : ''}`;
-        const dispSym = capo > 0 && seg.symbol !== 'N'
-          ? Analyzer.transposeSingleChord(seg.symbol, 12 - capo, res.key.preferFlats)
-          : seg.symbol;
+      const trSym = (sym) =>
+        capo > 0 && sym && sym !== 'N' ? Analyzer.transposeSingleChord(sym, 12 - capo, res.key.preferFlats) : sym;
 
-        const top = document.createElement('strong');
-        top.textContent = dispSym;
-        const bot = document.createElement('span');
-        bot.style.fontSize = '12px';
-        bot.style.opacity = '0.82';
-        bot.textContent = `${seg.roman} · ${seg.startSec.toFixed(1)}s`;
-        chip.appendChild(top);
-        chip.appendChild(bot);
+      if (state.analyzerTimelineView === 'grid' && state.analyzerBeatCells.length > 0) {
+        const gridEl = document.createElement('div');
+        gridEl.className = 'fc-beat-grid';
+        const cells = state.analyzerBeatCells;
+        const totalBars = Math.ceil(cells.length / 4);
 
-        chip.addEventListener('click', () => {
-          seekAnalyzerTo(seg.startSec + 0.02);
-          if (seg.symbol !== 'N') {
-            const ch = Data.resolveChordForSymbol(dispSym);
-            audio.strumChord(ch.voicings[0].frets, Data.TUNINGS[state.tuningId].midi, { direction: 'down', capo });
-          }
+        for (let b = 0; b < totalBars; b += 1) {
+          const barCells = cells.slice(b * 4, b * 4 + 4);
+          if (!barCells.length) continue;
+
+          const box = document.createElement('div');
+          box.className = 'fc-measure-box';
+          box.setAttribute('data-bar-idx', String(b));
+
+          const head = document.createElement('div');
+          head.className = 'fc-measure-head fc-mono';
+          const barLbl = document.createElement('span');
+          barLbl.textContent = `Bar ${b + 1}`;
+          const timeLbl = document.createElement('span');
+          timeLbl.textContent = formatClock(barCells[0].startSec);
+          head.appendChild(barLbl);
+          head.appendChild(timeLbl);
+          box.appendChild(head);
+
+          const beatsRow = document.createElement('div');
+          beatsRow.className = 'fc-measure-beats';
+
+          barCells.forEach((cell) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'fc-beat-cell';
+            btn.setAttribute('data-beat-idx', String(cell.beatIdx));
+            const isRest = cell.symbol === 'N';
+            const dispSym = trSym(cell.symbol);
+
+            if (isRest) {
+              btn.classList.add('is-rest');
+            } else if (cell.isChordStart) {
+              btn.classList.add('is-chord-start');
+              if (!cell.inKey) btn.classList.add('is-borrowed');
+            } else {
+              btn.classList.add('is-cont');
+            }
+
+            const symEl = document.createElement('span');
+            symEl.className = 'fc-beat-sym';
+            symEl.textContent = isRest ? '—' : cell.isChordStart ? dispSym : '·';
+            btn.appendChild(symEl);
+
+            if (!isRest && cell.isChordStart && cell.roman && cell.roman !== '—') {
+              const subEl = document.createElement('span');
+              subEl.className = 'fc-beat-sub';
+              subEl.textContent = cell.roman;
+              btn.appendChild(subEl);
+            }
+
+            btn.title = `${isRest ? 'Rest' : dispSym} · Bar ${cell.barIdx + 1}, Beat ${cell.beatInBar + 1} (${cell.startSec.toFixed(1)}s)`;
+            btn.addEventListener('click', () => {
+              seekAnalyzerTo(cell.startSec + 0.01);
+              if (!isRest) {
+                const ch = Data.resolveChordForSymbol(dispSym);
+                audio.strumChord(ch.voicings[0].frets, Data.TUNINGS[state.tuningId].midi, { direction: 'down', capo });
+              }
+            });
+            beatsRow.appendChild(btn);
+          });
+
+          box.appendChild(beatsRow);
+          gridEl.appendChild(box);
+        }
+        strip.appendChild(gridEl);
+      } else {
+        const listEl = document.createElement('div');
+        listEl.className = 'fc-timeline-strip';
+        const beatDur = 60 / Math.max(50, Math.min(200, res.bpm || 90));
+        const isVi = state.lang === 'vi';
+
+        res.segments.forEach((seg, idx) => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.id = `an-seg-${idx}`;
+          chip.className = `fc-timeline-chip${!seg.inKey ? ' is-borrowed' : ''}`;
+          const beatsCount = Math.max(1, Math.round(seg.durationSec / beatDur));
+          chip.style.flexGrow = String(Math.min(8, beatsCount));
+          chip.style.minWidth = `${Math.min(220, 62 + beatsCount * 16)}px`;
+
+          const dispSym = trSym(seg.symbol);
+          const top = document.createElement('strong');
+          top.textContent = dispSym;
+          const bot = document.createElement('span');
+          bot.style.fontSize = '11px';
+          bot.style.opacity = '0.82';
+          bot.textContent = `${seg.roman} · ${beatsCount} ${isVi ? 'phách' : 'b'} · ${seg.startSec.toFixed(1)}s`;
+          const prog = document.createElement('span');
+          prog.className = 'fc-chip-progress';
+
+          chip.appendChild(top);
+          chip.appendChild(bot);
+          chip.appendChild(prog);
+
+          chip.addEventListener('click', () => {
+            seekAnalyzerTo(seg.startSec + 0.02);
+            if (seg.symbol !== 'N') {
+              const ch = Data.resolveChordForSymbol(dispSym);
+              audio.strumChord(ch.voicings[0].frets, Data.TUNINGS[state.tuningId].midi, { direction: 'down', capo });
+            }
+          });
+          listEl.appendChild(chip);
         });
-        strip.appendChild(chip);
-      });
+        strip.appendChild(listEl);
+      }
     }
 
     // Diatonic chords in key
@@ -5504,6 +5717,18 @@
           state.analyzerOnnxUrl = url;
           loadAnalyzerOnnxModel(url, url.split('/').pop() || 'btc_chord_int8.onnx');
         }
+      });
+    }
+    if ($('an-tl-view-grid')) {
+      $('an-tl-view-grid').addEventListener('click', () => {
+        state.analyzerTimelineView = 'grid';
+        renderAnalyzerAudioResults();
+      });
+    }
+    if ($('an-tl-view-strip')) {
+      $('an-tl-view-strip').addEventListener('click', () => {
+        state.analyzerTimelineView = 'strip';
+        renderAnalyzerAudioResults();
       });
     }
     if ($('an-onnx-load-url-btn')) {

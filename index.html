@@ -261,8 +261,23 @@
               <div id="an-waveform-host"></div>
 
               <div>
-                <span class="fc-label" data-i18n="anTimelineTitle">Dòng Thời Gian Hợp Âm Phát Hiện</span>
-                <div id="an-timeline-strip" class="fc-timeline-strip"></div>
+                <div class="fc-flex-between" style="margin-bottom:8px; flex-wrap:wrap; gap:8px;">
+                  <div class="fc-flex-row" style="gap:10px; align-items:center;">
+                    <span class="fc-label" style="margin:0;" data-i18n="anTimelineTitle">Dòng Thời Gian Hợp Âm Phát Hiện</span>
+                    <span id="an-live-beat-pill" class="fc-beat-pill fc-mono fc-hidden">Bar 1 · 1/4</span>
+                    <span id="an-live-beat-dots" class="fc-beat-dots fc-hidden" aria-hidden="true">
+                      <span class="fc-beat-dot"></span>
+                      <span class="fc-beat-dot"></span>
+                      <span class="fc-beat-dot"></span>
+                      <span class="fc-beat-dot"></span>
+                    </span>
+                  </div>
+                  <div class="fc-flex-row" style="gap:6px;">
+                    <button id="an-tl-view-grid" type="button" class="fc-btn fc-btn-sm is-selected" data-i18n="anTlViewGrid">Lưới Ô Nhịp (4/4)</button>
+                    <button id="an-tl-view-strip" type="button" class="fc-btn fc-btn-sm" data-i18n="anTlViewStrip">Dải Tỷ Lệ</button>
+                  </div>
+                </div>
+                <div id="an-timeline-strip" class="fc-timeline-host"></div>
               </div>
             </div>
 
