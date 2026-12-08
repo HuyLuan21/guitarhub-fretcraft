@@ -3645,6 +3645,10 @@
 
   async function loadAnalyzerOnnxModel(source, label) {
     const isVi = state.lang === 'vi';
+    const resolvedSource =
+      typeof source === 'string' && typeof window !== 'undefined'
+        ? new URL(source, window.location.href).href
+        : source;
     state.analyzerOnnxStatus = isVi
       ? `Đang nạp model ONNX (${label || 'model.onnx'})...`
       : `Loading ONNX model (${label || 'model.onnx'})...`;
@@ -3654,14 +3658,14 @@
       let info = null;
       const w = getAnalyzerWorker();
       if (w) {
-        const transfer = source instanceof ArrayBuffer ? [source] : [];
-        const resp = await postToAnalyzerWorker({ type: 'load_onnx', source, label }, transfer);
+        const transfer = resolvedSource instanceof ArrayBuffer ? [resolvedSource] : [];
+        const resp = await postToAnalyzerWorker({ type: 'load_onnx', source: resolvedSource, label }, transfer);
         info = resp.info;
       } else if (window.FretCraftOnnxEngine) {
         if (!mainThreadOnnxEngine) {
           mainThreadOnnxEngine = new window.FretCraftOnnxEngine.OnnxChordEngine();
         }
-        info = await mainThreadOnnxEngine.loadModel(source, label);
+        info = await mainThreadOnnxEngine.loadModel(resolvedSource, label);
       } else {
         throw new Error('ONNX engine script not loaded');
       }

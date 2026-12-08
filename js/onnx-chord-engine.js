@@ -189,7 +189,20 @@
 
     async loadModel(urlOrBuffer, label) {
       const ort = await this.ensureOrt(this.opts.ortScriptUrl, this.opts.wasmBaseUrl);
-      const source = urlOrBuffer instanceof ArrayBuffer ? new Uint8Array(urlOrBuffer) : urlOrBuffer;
+      let source;
+      if (urlOrBuffer instanceof ArrayBuffer) {
+        source = new Uint8Array(urlOrBuffer);
+      } else if (urlOrBuffer instanceof Uint8Array) {
+        source = urlOrBuffer;
+      } else if (typeof urlOrBuffer === 'string') {
+        const resp = await fetch(urlOrBuffer);
+        if (!resp.ok) {
+          throw new Error(`HTTP ${resp.status} while fetching ${urlOrBuffer}`);
+        }
+        source = new Uint8Array(await resp.arrayBuffer());
+      } else {
+        throw new Error('Invalid ONNX model source');
+      }
 
       let session = null;
       let provider = 'wasm';
