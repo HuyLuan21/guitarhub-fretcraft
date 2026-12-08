@@ -52,10 +52,15 @@ def main() -> None:
     sys.path.insert(0, str(btc_dir))
 
     try:
+        import numpy as np
+        if not hasattr(np, 'float'):
+            np.float = float  # type: ignore[attr-defined]
+        if not hasattr(np, 'int'):
+            np.int = int  # type: ignore[attr-defined]
         import torch
         import torch.nn as nn
+        import yaml
         from btc_model import BTC_model
-        from utils.hparams import HParams
     except ImportError as exc:
         sys.exit(
             f'ERROR: Missing dependency ({exc}). Install torch, onnx, onnxruntime, pyyaml '
@@ -63,14 +68,13 @@ def main() -> None:
         )
 
     cfg_path = btc_dir / 'run_config.yaml'
-    config = HParams.load(str(cfg_path))
-    if args.voca == 'large':
-        config.model['num_chords'] = 170
-    else:
-        config.model['num_chords'] = 25
+    with open(cfg_path, 'r', encoding='utf-8') as fh:
+        config_dict = yaml.safe_load(fh)
+    model_cfg = dict(config_dict['model'])
+    model_cfg['num_chords'] = 170 if args.voca == 'large' else 25
 
-    model = BTC_model(config=config.model)
-    state = torch.load(str(ckpt_path), map_location='cpu')
+    model = BTC_model(config=model_cfg)
+    state = torch.load(str(ckpt_path), map_location='cpu', weights_only=False)
     model.load_state_dict(state['model'] if isinstance(state, dict) and 'model' in state else state)
     model.eval()
 
@@ -80,9 +84,9 @@ def main() -> None:
             self.inner = inner
 
         def forward(self, cqt: torch.Tensor) -> torch.Tensor:
-            # BTC_model.self_attn_layers + output_layer returns [B, T, num_chords] logits
-            feat = self.inner.self_attn_layers(cqt)
-            logits = self.inner.output_layer(feat)
+            # self_attn_layers returns (features, weights_list); output_projection produces [B, T, num_chords] logits
+            feat, _ = self.inner.self_attn_layers(cqt)
+            logits = self.inner.output_layer.output_projection(feat)
             return logits
 
     wrapper = BTCLogitsWrapper(model)
@@ -91,17 +95,17 @@ def main() -> None:
     dummy_input = torch.randn(1, 108, 144, dtype=torch.float32)
     fp32_path = out_path.with_suffix('.fp32.onnx') if args.quantize == 'int8' else out_path
 
-    print(f'Exporting BTC ({args.voca}, {config.model["num_chords"]} classes) -> {fp32_path} ...')
-    torch.onnx.export(
-        wrapper,
-        dummy_input,
-        str(fp32_path),
+    print(f'Exporting BTC ({args.voca}, {model_cfg["num_chords"]} classes) -> {fp32_path} ...')
+    export_kwargs = dict(
         input_names=['cqt'],
         output_names=['logits'],
-        dynamic_axes={'cqt': {1: 'frames'}, 'logits': {1: 'frames'}},
         opset_version=args.opset,
         do_constant_folding=True,
     )
+    import inspect
+    if 'dynamo' in inspect.signature(torch.onnx.export).parameters:
+        export_kwargs['dynamo'] = False
+    torch.onnx.export(wrapper, dummy_input, str(fp32_path), **export_kwargs)
 
     if args.quantize == 'int8':
         try:

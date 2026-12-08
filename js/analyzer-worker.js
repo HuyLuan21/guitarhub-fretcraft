@@ -35,7 +35,7 @@ self.onmessage = async (ev) => {
 
       if (options.useOnnx && onnxEngine && onnxEngine.isLoaded) {
         const templates = Analyzer.getTemplatesForVocabulary(options.vocabulary || 'standard');
-        externalFrameScores = await onnxEngine.scoreCQTFrames(feat.cqtLogFrames, templates);
+        externalFrameScores = await onnxEngine.scoreCQTFrames(feat.btcCqtLogFrames || feat.cqtLogFrames, templates);
         engineName = `onnx-${onnxEngine.provider}`;
       }
 

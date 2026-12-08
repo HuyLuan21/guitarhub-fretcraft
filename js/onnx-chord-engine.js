@@ -4,22 +4,24 @@
   const DEFAULT_ORT_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js';
   const DEFAULT_WASM_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
 
-  // BTC 170-class quality ordering (12 roots x 14 qualities = 168, plus X=168, N=169)
+  // Exact BTC-ISMIR19 170-class quality ordering (12 roots x 14 qualities = 168, plus X=168, N=169)
+  // From BTC-ISMIR19/utils/mir_eval_modules.py:
+  // ['min', 'maj', 'dim', 'aug', 'min6', 'maj6', 'min7', 'minmaj7', 'maj7', '7', 'dim7', 'hdim7', 'sus2', 'sus4']
   const BTC_170_QUALITIES = [
-    '',     // maj
-    'm',    // min
-    'dim',  // dim
-    'aug',  // aug
-    'm',    // min6 -> m
-    '',     // maj6 -> maj
-    'm7',   // min7
-    'm',    // minmaj7 -> m
-    'maj7', // maj7
-    '7',    // 7
-    'dim',  // dim7 -> dim
-    'dim',  // hdim7 -> dim
-    'sus2', // sus2
-    'sus4'  // sus4
+    'm',    // 0: min
+    '',     // 1: maj
+    'dim',  // 2: dim
+    'aug',  // 3: aug
+    'm',    // 4: min6 -> m
+    '',     // 5: maj6 -> maj
+    'm7',   // 6: min7
+    'm',    // 7: minmaj7 -> m
+    'maj7', // 8: maj7
+    '7',    // 9: 7
+    'dim',  // 10: dim7 -> dim
+    'dim',  // 11: hdim7 -> dim
+    'sus2', // 12: sus2
+    'sus4'  // 13: sus4
   ];
 
   function softmaxInPlace(arr, offset, len) {
@@ -70,12 +72,12 @@
     }
 
     if (numClasses === 25) {
-      // BTC 25-class: 0..11 Major (C..B), 12..23 Minor (C..B), 24 = N
+      // Exact BTC-ISMIR19 25-class interleaved ordering: ['C', 'C:min', 'C#', 'C#:min', ..., 'B', 'B:min', 'N']
       for (let pc = 0; pc < 12; pc += 1) {
         const majIdx = lookup.get(`${pc}:`);
         const minIdx = lookup.get(`${pc}:m`);
-        if (majIdx !== undefined) out[majIdx] = probs[pc];
-        if (minIdx !== undefined) out[minIdx] = probs[12 + pc];
+        if (majIdx !== undefined) out[majIdx] = probs[pc * 2];
+        if (minIdx !== undefined) out[minIdx] = probs[pc * 2 + 1];
       }
       out[stateNone] = probs[24];
       return out;

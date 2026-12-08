@@ -401,8 +401,9 @@
   }
 
   // ==================== CONSTANT-Q TRANSFORM (144 BINS, BTC-COMPATIBLE) ====================
-  const CQT_FMIN = 65.40639132514966; // C2 (MIDI 36)
-  const CQT_OCTAVES = 6; // C2..B7
+  const CQT_FMIN = 65.40639132514966; // C2 (MIDI 36) for DSP chroma
+  const BTC_CQT_FMIN = 32.70319566257483; // C1 (MIDI 24) — exact librosa.cqt default used by BTC-ISMIR19
+  const CQT_OCTAVES = 6; // 6 octaves
   const CQT_BINS_PER_OCTAVE = 24; // 2 bins per semitone (50 cents) -> 144 bins total
   const CQT_NUM_BINS = CQT_OCTAVES * CQT_BINS_PER_OCTAVE; // 144 (matches BTC ONNX input)
   const cqtKernelCache = new Map();
@@ -419,12 +420,13 @@
 
   /**
    * Builds (and caches) a sparse Constant-Q frequency-domain filterbank kernel
-   * (144 half-semitone bins, C2..B7, 24 bins/octave) applied to a Hann-windowed FFT magnitude spectrum.
+   * (144 half-semitone bins, 24 bins/octave) applied to a Hann-windowed FFT magnitude spectrum.
    * Using a Hann-windowed FFT suppresses out-of-band spectral leakage from loud vocals by >32 dB
-   * while 8192-pt FFT at 11025 Hz (1.345 Hz/bin) keeps bass CQT resolution sharp down to C2 (65.4 Hz).
+   * while 8192-pt FFT at 11025 Hz (1.345 Hz/bin) keeps bass CQT resolution sharp down to C1/C2.
    */
-  function getCQTKernel(sampleRate, fftSize) {
-    const key = `${sampleRate}:${fftSize}`;
+  function getCQTKernel(sampleRate, fftSize, fminOpt) {
+    const fmin = fminOpt || CQT_FMIN;
+    const key = `${sampleRate}:${fftSize}:${fmin.toFixed(4)}`;
     if (cqtKernelCache.has(key)) return cqtKernelCache.get(key);
 
     const Q = 1 / (Math.pow(2, 1 / CQT_BINS_PER_OCTAVE) - 1);
@@ -436,7 +438,7 @@
     const weightsList = new Array(CQT_NUM_BINS);
 
     for (let b = 0; b < CQT_NUM_BINS; b += 1) {
-      const fk = CQT_FMIN * Math.pow(2, b / CQT_BINS_PER_OCTAVE);
+      const fk = fmin * Math.pow(2, b / CQT_BINS_PER_OCTAVE);
       freqs[b] = fk;
       if (fk >= sampleRate * 0.49) {
         startBins[b] = 0;
@@ -1607,7 +1609,9 @@
     const hopSize = 1024; // ~0.09288s per frame
     const frameDurationSec = hopSize / targetRate;
     const halfFft = fftSize >> 1;
-    const kernel = getCQTKernel(targetRate, fftSize);
+    const kernel = getCQTKernel(targetRate, fftSize, CQT_FMIN);
+    const wantBtcCqt = Boolean(opts.useOnnx || opts.includeBtcCqt);
+    const btcKernel = wantBtcCqt ? getCQTKernel(targetRate, fftSize, BTC_CQT_FMIN) : null;
 
     // Center-pad signal by fftSize/2 on both sides so frame f is centered at exact time f * frameDurationSec
     const paddedMono = new Float32Array(mono.length + fftSize);
@@ -1625,12 +1629,14 @@
     const magSideBuf = side ? new Float32Array((fftSize >> 1) + 1) : null;
     const cqtMonoBuf = new Float32Array(CQT_NUM_BINS);
     const cqtSideBuf = side ? new Float32Array(CQT_NUM_BINS) : null;
+    const btcCqtBuf = wantBtcCqt ? new Float32Array(CQT_NUM_BINS) : null;
     const tuningStep = Math.max(1, Math.floor(numFrames / 60));
     const kMaxT = Math.min(fftSize >> 1, Math.ceil(1250 / (targetRate / fftSize)) + 2);
 
     const frameRms = new Array(numFrames);
     const cqtMagFrames = new Array(numFrames);
     const cqtLogFrames = new Array(numFrames);
+    const btcCqtLogFrames = wantBtcCqt ? new Array(numFrames) : null;
     const cqtBassFrames = new Array(numFrames);
     const tuningSampleMags = [];
     const tuningSampleFrameIdx = [];
@@ -1656,6 +1662,16 @@
       const monoSlice = paddedMono.subarray(offset, offset + fftSize);
       computeMagnitudeSpectrum(monoSlice, fftSize, reBuf, imBuf, magMonoBuf);
       computeCQTFromMagnitudeSpectrum(magMonoBuf, kernel, cqtMonoBuf);
+
+      if (btcKernel && btcCqtBuf && btcCqtLogFrames) {
+        computeCQTFromMagnitudeSpectrum(magMonoBuf, btcKernel, btcCqtBuf);
+        const btcLog = new Float32Array(CQT_NUM_BINS);
+        for (let b = 0; b < CQT_NUM_BINS; b += 1) {
+          // Match librosa.cqt amplitude scaling (~1/sqrt(fftSize)) + log(abs + 1e-6)
+          btcLog[b] = Math.log(btcCqtBuf[b] / 64 + 1e-6);
+        }
+        btcCqtLogFrames[f] = btcLog;
+      }
 
       if (f % tuningStep === 0 && !side) {
         tuningSampleMags.push(magMonoBuf.slice(0, kMaxT + 1));
@@ -1768,6 +1784,7 @@
       frameIsSilent,
       cqtMagFrames,
       cqtLogFrames,
+      btcCqtLogFrames,
       frameChromas,
       frameBassChromas,
       avgChroma,

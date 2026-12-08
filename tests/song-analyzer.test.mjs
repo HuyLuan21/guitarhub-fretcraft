@@ -412,9 +412,9 @@ test('ONNX Plug-in Engine maps BTC 25/170-class logits and feeds externalFrameSc
   const stdTemplates = Analyzer.getTemplatesForVocabulary('standard');
   const extTemplates = Analyzer.getTemplatesForVocabulary('extended');
 
-  // Test BTC 25-class mapping: class 7 = G major, class 16 = Em (12 + 4), class 24 = N
+  // Test BTC 25-class interleaved mapping: class 14 = G major (7*2), class 9 = Em (4*2+1), class 24 = N
   const logits25 = new Float32Array(25);
-  logits25[7] = 8.0; // G major
+  logits25[14] = 8.0; // G major
   const mapped25 = OnnxMod.mapModelFrameToTemplateScores(logits25, 0, 25, stdTemplates);
   const gIdx = stdTemplates.findIndex((t) => t.symbol === 'G');
   assert.ok(mapped25[gIdx] > 0.95, `Expected G major prob > 0.95 from BTC-25, got ${mapped25[gIdx]}`);

@@ -3637,8 +3637,10 @@
   function updateOnnxStatusUI() {
     const statusEl = $('an-onnx-status');
     const disableBtn = $('an-onnx-disable-btn');
+    const toggleBtn = $('an-ai-toggle-btn');
     if (statusEl) statusEl.textContent = state.analyzerOnnxStatus;
     if (disableBtn) disableBtn.classList.toggle('fc-hidden', !state.analyzerOnnxLoaded);
+    if (toggleBtn) toggleBtn.classList.toggle('is-selected', Boolean(state.analyzerOnnxLoaded && state.analyzerUseOnnx));
   }
 
   async function loadAnalyzerOnnxModel(source, label) {
@@ -3745,7 +3747,7 @@
       try {
         const feat = Analyzer.extractCQTFeatures(channels, state.analyzerRawSampleRate, opts);
         const templates = Analyzer.getTemplatesForVocabulary(opts.vocabulary);
-        const extScores = await mainThreadOnnxEngine.scoreCQTFrames(feat.cqtLogFrames, templates);
+        const extScores = await mainThreadOnnxEngine.scoreCQTFrames(feat.btcCqtLogFrames || feat.cqtLogFrames, templates);
         return Analyzer.analyzeAudioSamples(
           channels,
           state.analyzerRawSampleRate,
@@ -5486,6 +5488,18 @@
         state.analyzerBeatSync = !state.analyzerBeatSync;
         $('an-beatsync-btn').classList.toggle('is-selected', state.analyzerBeatSync);
         reanalyzeCurrentAudio();
+      });
+    }
+    if ($('an-ai-toggle-btn')) {
+      $('an-ai-toggle-btn').addEventListener('click', () => {
+        if (state.analyzerOnnxLoaded && state.analyzerUseOnnx) {
+          unloadAnalyzerOnnxModel();
+        } else {
+          const urlInp = $('an-onnx-url');
+          const url = (urlInp && urlInp.value ? urlInp.value : state.analyzerOnnxUrl || './models/btc_chord_int8.onnx').trim();
+          state.analyzerOnnxUrl = url;
+          loadAnalyzerOnnxModel(url, url.split('/').pop() || 'btc_chord_int8.onnx');
+        }
       });
     }
     if ($('an-onnx-load-url-btn')) {
